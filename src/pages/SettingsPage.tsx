@@ -12,8 +12,13 @@ import {
   Search,
   X,
   Check,
+  AlertTriangle,
+  Users,
+  UserSquare2,
+  BookOpenCheck,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { ConfirmModal } from '../components/ConfirmModal';
 import {
   ACCUMULATION_POLICY_LABELS,
   ROLE_LABELS,
@@ -32,6 +37,7 @@ type SettingsSection = Extract<
   | 'pengaturan-kebijakan'
   | 'pengaturan-batas-poin'
   | 'pengaturan-audit'
+  | 'pengaturan-hapus-data'
 >;
 
 export const SettingsPage: React.FC<{ section: SettingsSection }> = ({ section }) => {
@@ -39,13 +45,17 @@ export const SettingsPage: React.FC<{ section: SettingsSection }> = ({ section }
     appMode,
     users,
     userInvites,
+    students,
     teachers,
+    violationsMaster,
+    violationRecords,
     academicYears,
     semesters,
     schoolSettings,
     auditLogs,
     saveUserOrInvite,
     removeAdminAccess,
+    purgeSchoolData,
     saveSchoolSettings,
     updateAccumulationPolicy,
     updatePointThresholds,
@@ -109,6 +119,16 @@ export const SettingsPage: React.FC<{ section: SettingsSection }> = ({ section }
 
   // Audit log filter
   const [auditSearch, setAuditSearch] = useState('');
+
+  // Purge data state
+  const [purgeTargets, setPurgeTargets] = useState({
+    students: true,
+    teachers: true,
+    violations: true,
+  });
+  const [purgePhrase, setPurgePhrase] = useState('');
+  const [purgeConfirmOpen, setPurgeConfirmOpen] = useState(false);
+  const [purging, setPurging] = useState(false);
 
   if (section === 'pengaturan-pengguna') {
     const adminUsers = users.filter((u) => u.role === 'admin_kesiswaan');
@@ -923,6 +943,209 @@ export const SettingsPage: React.FC<{ section: SettingsSection }> = ({ section }
             Simpan Batas Poin
           </button>
         </div>
+      </div>
+    );
+  }
+
+  if (section === 'pengaturan-hapus-data') {
+    const anySelected = purgeTargets.students || purgeTargets.teachers || purgeTargets.violations;
+    const allSelected = purgeTargets.students && purgeTargets.teachers && purgeTargets.violations;
+    const phraseValid = purgePhrase.trim().toUpperCase() === 'HAPUS';
+
+    const selectedSummaryList = [
+      purgeTargets.students ? `Data Siswa (${students.length})` : null,
+      purgeTargets.teachers ? `Data Guru (${teachers.length})` : null,
+      purgeTargets.violations
+        ? `Data Pelanggaran (${violationRecords.length} catatan & ${violationsMaster.length} jenis)`
+        : null,
+    ].filter(Boolean) as string[];
+
+    return (
+      <div className="max-w-3xl space-y-6">
+        <div>
+          <h2 className="font-display text-xl font-bold text-slate-900">Hapus Semua Data</h2>
+          <p className="text-sm text-slate-500 mt-0.5">
+            Hapus seluruh data siswa, data guru, dan data pelanggaran sekaligus secara permanen. Data kelas, tahun pelajaran, semester, dan identitas sekolah tetap dipertahankan.
+          </p>
+        </div>
+
+        <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 flex items-start gap-3">
+          <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+          <div className="text-xs text-rose-900 leading-relaxed space-y-1">
+            <p className="font-bold text-sm">Peringatan: Tindakan Permanen</p>
+            <p>
+              Data yang sudah dihapus tidak dapat dikembalikan. Gunakan menu ini apabila Anda ingin membersihkan data lama atau data awal sebelum mengimpor data sekolah yang sebenarnya.
+            </p>
+          </div>
+        </div>
+
+        <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+          <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-200">
+            <h3 className="font-display text-sm font-bold text-slate-900">
+              Pilih Kategori Data yang Akan Dihapus
+            </h3>
+            <button
+              type="button"
+              onClick={() =>
+                setPurgeTargets({
+                  students: !allSelected,
+                  teachers: !allSelected,
+                  violations: !allSelected,
+                })
+              }
+              className="text-xs font-semibold text-[#1E3A8A] hover:underline"
+            >
+              {allSelected ? 'Kosongkan Pilihan' : 'Pilih Semua Kategori'}
+            </button>
+          </div>
+
+          <div className="space-y-3">
+            <label
+              className={`flex items-start gap-3 p-4 rounded-xl border cursor-pointer transition-colors ${
+                purgeTargets.students
+                  ? 'border-rose-300 bg-rose-50/40'
+                  : 'border-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              <input
+                type="checkbox"
+                checked={purgeTargets.students}
+                onChange={(e) =>
+                  setPurgeTargets((prev) => ({ ...prev, students: e.target.checked }))
+                }
+                className="mt-1"
+              />
+              <div className="w-9 h-9 rounded-lg bg-sky-50 border border-sky-200 flex items-center justify-center text-[#1E3A8A] shrink-0">
+                <Users className="w-4 h-4" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-bold text-slate-900">Data Siswa</span>
+                  <span className="font-mono text-xs font-semibold text-slate-700 tabular-nums">
+                    {students.length} siswa
+                  </span>
+                </div>
+                <p className="text-xs text-slate-600 mt-1">
+                  Menghapus seluruh profil siswa beserta riwayat kelas, catatan pembinaan, catatan pelanggaran siswa, dan ringkasan poin siswa.
+                </p>
+              </div>
+            </label>
+
+            <label
+              className={`flex items-start gap-3 p-4 rounded-xl border cursor-pointer transition-colors ${
+                purgeTargets.teachers
+                  ? 'border-rose-300 bg-rose-50/40'
+                  : 'border-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              <input
+                type="checkbox"
+                checked={purgeTargets.teachers}
+                onChange={(e) =>
+                  setPurgeTargets((prev) => ({ ...prev, teachers: e.target.checked }))
+                }
+                className="mt-1"
+              />
+              <div className="w-9 h-9 rounded-lg bg-sky-50 border border-sky-200 flex items-center justify-center text-[#1E3A8A] shrink-0">
+                <UserSquare2 className="w-4 h-4" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-bold text-slate-900">Data Guru</span>
+                  <span className="font-mono text-xs font-semibold text-slate-700 tabular-nums">
+                    {teachers.length} guru
+                  </span>
+                </div>
+                <p className="text-xs text-slate-600 mt-1">
+                  Menghapus seluruh daftar guru serta melepaskan relasi wali kelas pada data kelas yang ada.
+                </p>
+              </div>
+            </label>
+
+            <label
+              className={`flex items-start gap-3 p-4 rounded-xl border cursor-pointer transition-colors ${
+                purgeTargets.violations
+                  ? 'border-rose-300 bg-rose-50/40'
+                  : 'border-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              <input
+                type="checkbox"
+                checked={purgeTargets.violations}
+                onChange={(e) =>
+                  setPurgeTargets((prev) => ({ ...prev, violations: e.target.checked }))
+                }
+                className="mt-1"
+              />
+              <div className="w-9 h-9 rounded-lg bg-sky-50 border border-sky-200 flex items-center justify-center text-[#1E3A8A] shrink-0">
+                <BookOpenCheck className="w-4 h-4" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-bold text-slate-900">Data Pelanggaran</span>
+                  <span className="font-mono text-xs font-semibold text-slate-700 tabular-nums">
+                    {violationRecords.length} catatan · {violationsMaster.length} jenis
+                  </span>
+                </div>
+                <p className="text-xs text-slate-600 mt-1">
+                  Menghapus seluruh riwayat transaksi pelanggaran siswa, ringkasan poin pelanggaran, serta master jenis pelanggaran dan bobot poin.
+                </p>
+              </div>
+            </label>
+          </div>
+
+          <div className="pt-4 border-t border-slate-200 space-y-3">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Konfirmasi Keamanan — Ketik <code className="font-mono font-bold text-rose-700 bg-rose-50 px-1.5 py-0.5 rounded">HAPUS</code> untuk melanjutkan
+              </label>
+              <input
+                type="text"
+                value={purgePhrase}
+                onChange={(e) => setPurgePhrase(e.target.value)}
+                placeholder="Ketik HAPUS"
+                className="w-full sm:w-64 px-3 py-2 text-sm font-mono border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <p className="text-xs text-slate-500">
+                {anySelected
+                  ? `Akan menghapus: ${selectedSummaryList.join(', ')}`
+                  : 'Pilih minimal satu kategori data terlebih dahulu.'}
+              </p>
+              <button
+                type="button"
+                disabled={!anySelected || !phraseValid || purging}
+                onClick={() => setPurgeConfirmOpen(true)}
+                className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-rose-600 hover:bg-rose-700 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition-colors"
+              >
+                <Trash2 className="w-4 h-4" />
+                Hapus Semua Data Terpilih
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <ConfirmModal
+          open={purgeConfirmOpen}
+          title="Konfirmasi Hapus Semua Data?"
+          description={`Anda akan menghapus secara permanen: ${selectedSummaryList.join(', ')}. Tindakan ini tidak dapat dibatalkan.`}
+          variant="danger"
+          confirmLabel="Ya, Hapus Permanen"
+          loading={purging}
+          onCancel={() => setPurgeConfirmOpen(false)}
+          onConfirm={async () => {
+            setPurging(true);
+            try {
+              await purgeSchoolData(purgeTargets);
+              setPurgeConfirmOpen(false);
+              setPurgePhrase('');
+            } finally {
+              setPurging(false);
+            }
+          }}
+        />
       </div>
     );
   }

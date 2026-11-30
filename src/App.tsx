@@ -14,6 +14,7 @@ import { ViolationsListPage } from './pages/ViolationsListPage';
 import { CoachingPage } from './pages/CoachingPage';
 import { RecapitulationPage } from './pages/RecapitulationPage';
 import { PromotionAndMutationPage } from './pages/PromotionAndMutationPage';
+import { MutationPage } from './pages/MutationPage';
 import { ReportsPage } from './pages/ReportsPage';
 import { SettingsPage } from './pages/SettingsPage';
 
@@ -64,9 +65,10 @@ const AppWorkspace: React.FC = () => {
       case 'rekap-riwayat':
         return <RecapitulationPage section={activeMenu} />;
       case 'manajemen-kenaikan':
-      case 'manajemen-mutasi':
       case 'manajemen-riwayat-kelas':
-        return <PromotionAndMutationPage section={activeMenu} />;
+        return <PromotionAndMutationPage key={activeMenu} section={activeMenu} />;
+      case 'manajemen-mutasi':
+        return <MutationPage />;
       case 'laporan-pelanggaran':
       case 'laporan-siswa':
       case 'laporan-kelas':
@@ -80,6 +82,7 @@ const AppWorkspace: React.FC = () => {
       case 'pengaturan-kebijakan':
       case 'pengaturan-batas-poin':
       case 'pengaturan-audit':
+      case 'pengaturan-hapus-data':
         return <SettingsPage section={activeMenu} />;
       default:
         return <DashboardPage />;

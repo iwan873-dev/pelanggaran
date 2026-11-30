@@ -57,6 +57,55 @@ export const DEFAULT_POINT_THRESHOLDS: PointThreshold[] = [
   },
 ];
 
+export interface RoleCredentialInfo {
+  uid: string;
+  role: UserAccount['role'];
+  username: string;
+  email: string;
+  defaultPassword: string;
+  displayName: string;
+  description: string;
+}
+
+export const ROLE_DEFAULT_CREDENTIALS: RoleCredentialInfo[] = [
+  {
+    uid: 'sandbox-super-admin',
+    role: 'super_admin',
+    username: 'superadmin',
+    email: 'admin@sman1cendekia.sch.id',
+    defaultPassword: 'SuperAdmin123',
+    displayName: 'Drs. Hendra Wijaya, M.Pd.',
+    description: 'Akses penuh seluruh data master, manajemen siswa, dan pengaturan sistem.',
+  },
+  {
+    uid: 'sandbox-kesiswaan',
+    role: 'admin_kesiswaan',
+    username: 'kesiswaan',
+    email: 'kesiswaan@sman1cendekia.sch.id',
+    defaultPassword: 'Kesiswaan123',
+    displayName: 'Dra. Siti Nurhaliza',
+    description: 'Input & kelola pelanggaran, pembinaan siswa, rekapitulasi, dan laporan.',
+  },
+  {
+    uid: 'sandbox-guru',
+    role: 'guru',
+    username: 'guru',
+    email: 'guru.budi@sman1cendekia.sch.id',
+    defaultPassword: 'Guru123',
+    displayName: 'Budi Santoso, S.Pd.',
+    description: 'Lihat data siswa, catat pelanggaran baru, dan pantau riwayat pelanggaran.',
+  },
+  {
+    uid: 'sandbox-wali-xa',
+    role: 'wali_kelas',
+    username: 'walikelas',
+    email: 'wali.xa@sman1cendekia.sch.id',
+    defaultPassword: 'WaliKelas123',
+    displayName: 'Ratna Sari Dewi, S.Pd.',
+    description: 'Pantau siswa & pelanggaran kelas binaan (X-A), pembinaan, dan laporan kelas.',
+  },
+];
+
 export const SANDBOX_USERS: UserAccount[] = [
   {
     uid: 'sandbox-super-admin',

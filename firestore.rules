@@ -13,7 +13,10 @@ service cloud.firestore {
     }
 
     function isVerifiedUser() {
-      return isSignedIn() && request.auth.token.email_verified == true;
+      return isSignedIn() && (
+        request.auth.token.email_verified == true ||
+        request.auth.token.firebase.sign_in_provider == 'password'
+      );
     }
 
     function isValidId(id) {
@@ -29,7 +32,10 @@ service cloud.firestore {
     }
 
     function isBootstrapAdmin() {
-      return isVerifiedUser() && request.auth.token.email == 'iwan873@guru.sma.belajar.id';
+      return isVerifiedUser() && (
+        request.auth.token.email == 'iwan873@guru.sma.belajar.id' ||
+        request.auth.token.email == 'admin@sman1cendekia.sch.id'
+      );
     }
 
     function userDocExists() {
@@ -411,6 +417,9 @@ service cloud.firestore {
             incoming().email == request.auth.token.email &&
             (
               (isBootstrapAdmin() && incoming().role == 'super_admin' && incoming().isActive == true) ||
+              (request.auth.token.email == 'kesiswaan@sman1cendekia.sch.id' && incoming().role == 'admin_kesiswaan' && incoming().isActive == true) ||
+              (request.auth.token.email == 'guru.budi@sman1cendekia.sch.id' && incoming().role == 'guru' && incoming().isActive == true) ||
+              (request.auth.token.email == 'wali.xa@sman1cendekia.sch.id' && incoming().role == 'wali_kelas' && incoming().isActive == true) ||
               (
                 'inviteId' in incoming() &&
                 isValidId(incoming().inviteId) &&
@@ -458,6 +467,7 @@ service cloud.firestore {
       allow list: if isVerifiedUser() && (
         isBootstrapAdmin() ||
         resource.data.homeroomTeacherUid == request.auth.uid ||
+        isHomeroomForClass(resource.data.currentClassId) ||
         (resource.data.status in ['Aktif', 'Nonaktif', 'Lulus', 'Pindah'] && isAdminKesiswaan()) ||
         (resource.data.status == 'Aktif' && isGuru())
       );
@@ -563,6 +573,7 @@ service cloud.firestore {
         isBootstrapAdmin() ||
         resource.data.recorderUserId == request.auth.uid ||
         resource.data.homeroomTeacherUid == request.auth.uid ||
+        isHomeroomForClass(resource.data.classId) ||
         (resource.data.status in ['Tercatat', 'Dikoreksi', 'Dibatalkan'] && isAdminKesiswaan())
       );
       allow create: if isValidId(recordId) && (isAdminKesiswaan() || isGuru()) &&
@@ -634,6 +645,7 @@ service cloud.firestore {
         isBootstrapAdmin() ||
         resource.data.coachUserId == request.auth.uid ||
         resource.data.homeroomTeacherUid == request.auth.uid ||
+        isHomeroomForClass(resource.data.classId) ||
         (resource.data.completionStatus in ['Dalam Proses', 'Terjadwal', 'Selesai'] && isAdminKesiswaan())
       );
       allow create: if isValidId(coachingId) && (isAdminKesiswaan() || isWaliKelas()) &&

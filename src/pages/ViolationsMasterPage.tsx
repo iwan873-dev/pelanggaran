@@ -3,6 +3,7 @@ import { Plus, Edit3, Download, Upload, Search, X, ShieldCheck, FileSpreadsheet 
 import { useApp } from '../context/AppContext';
 import type { ViolationCategory, ViolationMaster } from '../types/sipps';
 import { exportRowsToExcel, parseExcelFile } from '../utils/exportUtils';
+import { compareViolationCodes, getNextViolationCode } from '../utils/violationCode';
 
 const CATEGORIES: ViolationCategory[] = ['Ringan', 'Sedang', 'Berat', 'Sangat Berat'];
 
@@ -32,23 +33,25 @@ export const ViolationsMasterPage: React.FC = () => {
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return violationsMaster.filter((v) => {
-      if (catFilter !== 'ALL' && v.category !== catFilter) return false;
-      if (q) {
-        return (
-          v.code.toLowerCase().includes(q) ||
-          v.name.toLowerCase().includes(q) ||
-          (v.description || '').toLowerCase().includes(q)
-        );
-      }
-      return true;
-    });
+    return violationsMaster
+      .filter((v) => {
+        if (catFilter !== 'ALL' && v.category !== catFilter) return false;
+        if (q) {
+          return (
+            v.code.toLowerCase().includes(q) ||
+            v.name.toLowerCase().includes(q) ||
+            (v.description || '').toLowerCase().includes(q)
+          );
+        }
+        return true;
+      })
+      .sort(compareViolationCodes);
   }, [catFilter, search, violationsMaster]);
 
   const openAdd = () => {
     setEditing(null);
     setForm({
-      code: `P-${String(violationsMaster.length + 1).padStart(2, '0')}`,
+      code: getNextViolationCode(violationsMaster),
       name: '',
       category: 'Ringan',
       description: '',
@@ -67,18 +70,14 @@ export const ViolationsMasterPage: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.code?.trim() || !form.name?.trim()) {
-      notify('error', 'Kode dan nama pelanggaran wajib diisi.');
+    if (!form.name?.trim()) {
+      notify('error', 'Nama pelanggaran wajib diisi.');
       return;
     }
-    const dup = violationsMaster.find(
-      (v) => v.code.trim().toUpperCase() === form.code!.trim().toUpperCase() && v.id !== editing?.id
-    );
-    if (dup) {
-      notify('error', `Kode pelanggaran "${form.code}" sudah digunakan.`);
-      return;
-    }
-    await saveViolationMaster(form, !editing);
+    const payload = editing
+      ? form
+      : { ...form, code: getNextViolationCode(violationsMaster) };
+    await saveViolationMaster(payload, !editing);
     setModalOpen(false);
   };
 
@@ -102,7 +101,6 @@ export const ViolationsMasterPage: React.FC = () => {
   const handleDownloadTemplate = () => {
     const templateRows = [
       {
-        Kode: 'P-01',
         Nama_Pelanggaran: 'Terlambat hadir lebih dari 15 menit',
         Kategori: 'Ringan',
         Deskripsi: 'Siswa hadir melewati batas toleransi jam masuk sekolah',
@@ -110,7 +108,6 @@ export const ViolationsMasterPage: React.FC = () => {
         Tingkat: 'Ringan',
       },
       {
-        Kode: 'P-02',
         Nama_Pelanggaran: 'Membolos saat jam pelajaran berlangsung',
         Kategori: 'Sedang',
         Deskripsi: 'Meninggalkan kelas atau lingkungan sekolah tanpa izin guru piket',
@@ -310,12 +307,12 @@ export const ViolationsMasterPage: React.FC = () => {
           </table>
         </div>
         <div className="px-4 py-2.5 bg-slate-50 border-t border-slate-200 text-[11px] text-slate-500">
-          Format kolom Import Excel: <span className="font-semibold text-slate-700">Kode</span>,{' '}
-          <span className="font-semibold text-slate-700">Nama_Pelanggaran</span>,{' '}
+          Format kolom Import Excel: <span className="font-semibold text-slate-700">Nama_Pelanggaran</span>,{' '}
           <span className="font-semibold text-slate-700">Kategori</span> (Ringan/Sedang/Berat/Sangat Berat),{' '}
           <span className="font-semibold text-slate-700">Deskripsi</span>,{' '}
           <span className="font-semibold text-slate-700">Bobot_Poin</span>,{' '}
-          <span className="font-semibold text-slate-700">Tingkat</span>. Gunakan{' '}
+          <span className="font-semibold text-slate-700">Tingkat</span>. Kolom{' '}
+          <span className="font-semibold text-slate-700">Kode</span> dibuat otomatis berurutan (P-01, P-02, dst.). Gunakan{' '}
           <span className="font-semibold text-slate-700">Template Excel</span> untuk mengunduh contoh format siap isi.
         </div>
       </div>
@@ -334,14 +331,19 @@ export const ViolationsMasterPage: React.FC = () => {
             <form onSubmit={handleSubmit} className="mt-4 space-y-3.5">
               <div className="grid grid-cols-2 gap-3.5">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Kode *</label>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Kode (Otomatis)
+                  </label>
                   <input
                     type="text"
-                    required
+                    readOnly
+                    tabIndex={-1}
                     value={form.code || ''}
-                    onChange={(e) => setForm({ ...form, code: e.target.value })}
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg font-mono"
+                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg font-mono bg-slate-50 text-slate-600 cursor-not-allowed"
                   />
+                  <p className="mt-1 text-[11px] text-slate-400">
+                    {editing ? 'Kode otomatis tetap' : 'Dibuat otomatis berurutan'}
+                  </p>
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Bobot Poin *</label>

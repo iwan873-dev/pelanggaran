@@ -6,10 +6,7 @@ import { ConfirmModal } from '../components/ConfirmModal';
 import { formatIndonesianDate } from '../utils/points';
 
 interface PromotionAndMutationPageProps {
-  section: Extract<
-    NavMenuId,
-    'manajemen-kenaikan' | 'manajemen-mutasi' | 'manajemen-riwayat-kelas'
-  >;
+  section: Extract<NavMenuId, 'manajemen-kenaikan' | 'manajemen-riwayat-kelas'>;
 }
 
 interface ClassMappingRow {
@@ -33,11 +30,11 @@ export const PromotionAndMutationPage: React.FC<PromotionAndMutationPageProps> =
     notify,
   } = useApp();
 
-  const [tab, setTab] = useState<'massal' | 'manual'>(
-    section === 'manajemen-mutasi' ? 'manual' : 'massal'
-  );
+  const [tab, setTab] = useState<'massal' | 'manual'>('massal');
 
-  const [sourceYearId, setSourceYearId] = useState(schoolSettings.activeAcademicYearId);
+  const [sourceYearId, setSourceYearId] = useState(
+    schoolSettings.activeAcademicYearId || academicYears[0]?.id || ''
+  );
   const [targetYearId, setTargetYearId] = useState(
     academicYears.find((y) => !y.isActive && y.status === 'Mendatang')?.id ||
       academicYears[0]?.id ||
@@ -57,16 +54,36 @@ export const PromotionAndMutationPage: React.FC<PromotionAndMutationPageProps> =
   const [massNotes, setMassNotes] = useState('');
   const [confirmMassOpen, setConfirmMassOpen] = useState(false);
 
-  // Manual promotion / mutation state
-  const [manualStudentId, setManualStudentId] = useState(students[0]?.id || '');
-  const [manualStatus, setManualStatus] = useState<
-    'Naik Kelas' | 'Tinggal Kelas' | 'Pindah Sekolah' | 'Lulus'
-  >(section === 'manajemen-mutasi' ? 'Pindah Sekolah' : 'Naik Kelas');
-  const [manualTargetClassId, setManualTargetClassId] = useState(classes[0]?.id || '');
+  // Manual promotion / graduation state
+  const [manualStudentId, setManualStudentId] = useState('');
+  const [manualStatus, setManualStatus] = useState<'Naik Kelas' | 'Tinggal Kelas' | 'Lulus'>(
+    'Naik Kelas'
+  );
+  const [manualTargetClassId, setManualTargetClassId] = useState('');
   const [manualNotes, setManualNotes] = useState('');
 
   const [revertTarget, setRevertTarget] = useState<PromotionTransaction | null>(null);
   const [historyFilterStudent, setHistoryFilterStudent] = useState('');
+
+  const effectiveSourceYearId =
+    sourceYearId || schoolSettings.activeAcademicYearId || academicYears[0]?.id || '';
+  const effectiveTargetYearId =
+    targetYearId ||
+    academicYears.find((y) => !y.isActive && y.status === 'Mendatang')?.id ||
+    academicYears[0]?.id ||
+    '';
+  const activeStudents = useMemo(
+    () => students.filter((s) => s.status === 'Aktif'),
+    [students]
+  );
+  const effectiveManualStudentId =
+    manualStudentId && students.some((s) => s.id === manualStudentId)
+      ? manualStudentId
+      : activeStudents[0]?.id || students[0]?.id || '';
+  const effectiveManualTargetClassId =
+    manualTargetClassId && classes.some((c) => c.id === manualTargetClassId)
+      ? manualTargetClassId
+      : classes[0]?.id || '';
 
   const activeStudentsByClass = useMemo(() => {
     const map: Record<string, typeof students> = {};
@@ -112,7 +129,7 @@ export const PromotionAndMutationPage: React.FC<PromotionAndMutationPageProps> =
   };
 
   const handleConfirmMassPromotion = async () => {
-    if (!sourceYearId || !targetYearId) {
+    if (!effectiveSourceYearId || !effectiveTargetYearId) {
       notify('error', 'Pilih tahun pelajaran asal dan tujuan.');
       return;
     }
@@ -127,8 +144,8 @@ export const PromotionAndMutationPage: React.FC<PromotionAndMutationPageProps> =
       .filter((m) => m.studentIds.length > 0);
 
     await executeMassPromotion({
-      sourceAcademicYearId: sourceYearId,
-      targetAcademicYearId: targetYearId,
+      sourceAcademicYearId: effectiveSourceYearId,
+      targetAcademicYearId: effectiveTargetYearId,
       mappings: payloadMappings,
       notes: massNotes,
     });
@@ -138,14 +155,18 @@ export const PromotionAndMutationPage: React.FC<PromotionAndMutationPageProps> =
 
   const handleManualSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!effectiveManualStudentId) {
+      notify('error', 'Pilih siswa terlebih dahulu.');
+      return;
+    }
     await executeManualPromotion({
-      sourceAcademicYearId: sourceYearId,
-      targetAcademicYearId: targetYearId,
-      studentId: manualStudentId,
+      sourceAcademicYearId: effectiveSourceYearId,
+      targetAcademicYearId: effectiveTargetYearId,
+      studentId: effectiveManualStudentId,
       actionStatus: manualStatus,
       targetClassId:
         manualStatus === 'Naik Kelas' || manualStatus === 'Tinggal Kelas'
-          ? manualTargetClassId
+          ? effectiveManualTargetClassId
           : undefined,
       notes: manualNotes,
     });
@@ -298,12 +319,10 @@ export const PromotionAndMutationPage: React.FC<PromotionAndMutationPageProps> =
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="font-display text-xl font-bold text-slate-900">
-            {section === 'manajemen-mutasi'
-              ? 'Mutasi, Tinggal Kelas & Kelulusan Siswa'
-              : 'Manajemen Kenaikan Kelas'}
+            Manajemen Kenaikan Kelas
           </h2>
           <p className="text-sm text-slate-500 mt-0.5">
-            ID siswa, NIS, riwayat pelanggaran, dan pembinaan tetap terjaga saat siswa berpindah kelas.
+            ID siswa, NIS, riwayat pelanggaran, dan pembinaan tetap terjaga saat siswa naik kelas atau lulus.
           </p>
         </div>
 
@@ -324,7 +343,7 @@ export const PromotionAndMutationPage: React.FC<PromotionAndMutationPageProps> =
               tab === 'manual' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
             }`}
           >
-            Manual / Mutasi / Lulus
+            Perorangan / Kelulusan
           </button>
         </div>
       </div>
@@ -336,7 +355,7 @@ export const PromotionAndMutationPage: React.FC<PromotionAndMutationPageProps> =
             Tahun Pelajaran Asal
           </label>
           <select
-            value={sourceYearId}
+            value={effectiveSourceYearId}
             onChange={(e) => setSourceYearId(e.target.value)}
             className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white"
           >
@@ -352,7 +371,7 @@ export const PromotionAndMutationPage: React.FC<PromotionAndMutationPageProps> =
             Tahun Pelajaran Tujuan
           </label>
           <select
-            value={targetYearId}
+            value={effectiveTargetYearId}
             onChange={(e) => setTargetYearId(e.target.value)}
             className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white"
           >
@@ -507,14 +526,14 @@ export const PromotionAndMutationPage: React.FC<PromotionAndMutationPageProps> =
       ) : (
         <form onSubmit={handleManualSubmit} className="bg-white border border-slate-200 rounded-xl p-6 max-w-2xl space-y-4">
           <h3 className="font-display text-base font-bold text-slate-900">
-            Proses Kenaikan Kelas / Mutasi Siswa Perorangan
+            Proses Kenaikan Kelas / Kelulusan Perorangan
           </h3>
 
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">Pilih Siswa *</label>
             <select
               required
-              value={manualStudentId}
+              value={effectiveManualStudentId}
               onChange={(e) => setManualStudentId(e.target.value)}
               className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white"
             >
@@ -533,14 +552,13 @@ export const PromotionAndMutationPage: React.FC<PromotionAndMutationPageProps> =
                 value={manualStatus}
                 onChange={(e) =>
                   setManualStatus(
-                    e.target.value as 'Naik Kelas' | 'Tinggal Kelas' | 'Pindah Sekolah' | 'Lulus'
+                    e.target.value as 'Naik Kelas' | 'Tinggal Kelas' | 'Lulus'
                   )
                 }
                 className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white"
               >
                 <option value="Naik Kelas">Naik Kelas</option>
                 <option value="Tinggal Kelas">Tinggal Kelas</option>
-                <option value="Pindah Sekolah">Pindah Sekolah</option>
                 <option value="Lulus">Lulus</option>
               </select>
             </div>
@@ -550,7 +568,7 @@ export const PromotionAndMutationPage: React.FC<PromotionAndMutationPageProps> =
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Kelas Tujuan *</label>
                 <select
                   required
-                  value={manualTargetClassId}
+                  value={effectiveManualTargetClassId}
                   onChange={(e) => setManualTargetClassId(e.target.value)}
                   className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white"
                 >
@@ -570,7 +588,7 @@ export const PromotionAndMutationPage: React.FC<PromotionAndMutationPageProps> =
               type="text"
               value={manualNotes}
               onChange={(e) => setManualNotes(e.target.value)}
-              placeholder="Nomor surat / alasan mutasi / keterangan kenaikan..."
+              placeholder="Catatan kenaikan kelas atau keterangan kelulusan..."
               className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
             />
           </div>

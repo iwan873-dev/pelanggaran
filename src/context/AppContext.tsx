@@ -6,7 +6,12 @@ import React, {
   useMemo,
   useState,
 } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
+import {
+  createUserWithEmailAndPassword,
+  onAuthStateChanged,
+  signInWithEmailAndPassword,
+  signOut,
+} from 'firebase/auth';
 import {
   collection,
   deleteDoc,
@@ -25,7 +30,6 @@ import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
 import {
   auth,
   db,
-  googleProvider,
   handleFirestoreError,
   OperationType,
   storage,
@@ -57,8 +61,9 @@ import type {
   DashboardWidgetId,
 } from '../types/sipps';
 import { canAccessMenu, DEFAULT_DASHBOARD_PREFERENCES, ROLE_LABELS } from '../types/sipps';
-import { createInitialSeedData, SANDBOX_USERS } from '../data/seedData';
+import { createInitialSeedData, ROLE_DEFAULT_CREDENTIALS, SANDBOX_USERS } from '../data/seedData';
 import { computeStudentPointsMap, type ComputedStudentPoints } from '../utils/points';
+import { compareViolationCodes, getNextViolationCode } from '../utils/violationCode';
 import { ToastContainer, type ToastItem } from '../components/Toast';
 
 const SANDBOX_STORAGE_KEY = 'sipps_sandbox_store_v1';
@@ -131,8 +136,12 @@ interface AppContextValue {
   clearQuickInputStudentId: () => void;
 
   // Auth actions
-  loginWithGoogle: () => Promise<void>;
-  loginSandboxUser: (uid: string) => void;
+  loginWithRoleCredentials: (payload: {
+    identifier: string;
+    password: string;
+    role?: UserRole;
+    mode?: 'firebase' | 'local';
+  }) => Promise<{ ok: boolean; error?: string; needsEmailProviderSetup?: boolean }>;
   logout: () => Promise<void>;
   resetSandboxData: () => void;
 
@@ -177,9 +186,20 @@ interface AppContextValue {
     }>
   ) => Promise<{ added: number; skipped: number }>;
   saveClass: (data: Partial<SchoolClass>, isNew: boolean) => Promise<void>;
+  bulkImportClasses: (
+    rows: Array<{
+      name: string;
+      gradeLevel?: string;
+      academicYearName?: string;
+      homeroomTeacherName?: string;
+      isActive?: boolean;
+    }>
+  ) => Promise<{ added: number; skipped: number }>;
 
   saveViolationMaster: (data: Partial<ViolationMaster>, isNew: boolean) => Promise<void>;
-  bulkImportViolationsMaster: (rows: Omit<ViolationMaster, 'id' | 'createdAt' | 'updatedAt'>[]) => Promise<{ added: number; skipped: number }>;
+  bulkImportViolationsMaster: (
+    rows: Array<Omit<ViolationMaster, 'id' | 'code' | 'createdAt' | 'updatedAt'> & { code?: string }>
+  ) => Promise<{ added: number; skipped: number }>;
 
   createViolationRecord: (payload: {
     incidentDate: string;
@@ -262,6 +282,11 @@ interface AppContextValue {
 
   saveDashboardPreferences: (prefs: DashboardWidgetPreferences) => Promise<void>;
   reconcileAllPointSummaries: () => Promise<void>;
+  purgeSchoolData: (targets: {
+    students: boolean;
+    teachers: boolean;
+    violations: boolean;
+  }) => Promise<void>;
   uploadFileToStorage: (file: File, folder: string) => Promise<string>;
 }
 
@@ -397,10 +422,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           }
         } else {
           const email = (fbUser.email || '').toLowerCase();
-          const isBootstrap = email === 'iwan873@guru.sma.belajar.id' && fbUser.emailVerified;
+          const matchedRoleCred = ROLE_DEFAULT_CREDENTIALS.find(
+            (c) => c.email.toLowerCase() === email
+          );
+          const sandboxSeedUser = matchedRoleCred
+            ? SANDBOX_USERS.find((u) => u.uid === matchedRoleCred.uid)
+            : undefined;
+          const isBootstrap =
+            (email === 'iwan873@guru.sma.belajar.id' && fbUser.emailVerified) ||
+            email === 'admin@sman1cendekia.sch.id';
 
           let inviteDoc: UserInvite | null = null;
-          if (!isBootstrap && email) {
+          if (!isBootstrap && !matchedRoleCred && email) {
             try {
               const inviteQ = query(collection(db, 'userInvites'), where('email', '==', email));
               const inviteSnaps = await getDocs(inviteQ);
@@ -423,30 +456,52 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             }
           }
 
+          const resolvedRole: UserRole = isBootstrap
+            ? 'super_admin'
+            : matchedRoleCred?.role || inviteDoc?.role || 'guru';
+          const resolvedActive =
+            isBootstrap || Boolean(matchedRoleCred)
+              ? true
+              : inviteDoc
+              ? inviteDoc.isActive
+              : false;
+          const resolvedTeacherId = sandboxSeedUser?.teacherId || inviteDoc?.teacherId;
+          const resolvedAssignedClasses =
+            sandboxSeedUser?.assignedClassIds && sandboxSeedUser.assignedClassIds.length > 0
+              ? sandboxSeedUser.assignedClassIds
+              : inviteDoc?.assignedClassIds || [];
+
           const newAccountPayload: Record<string, unknown> = {
             uid: fbUser.uid,
             email: fbUser.email || '',
-            displayName: inviteDoc?.displayName || fbUser.displayName || fbUser.email || 'Pengguna',
-            role: isBootstrap ? 'super_admin' : inviteDoc?.role || 'guru',
-            isActive: isBootstrap ? true : inviteDoc ? inviteDoc.isActive : false,
+            displayName:
+              matchedRoleCred?.displayName ||
+              inviteDoc?.displayName ||
+              fbUser.displayName ||
+              fbUser.email ||
+              'Pengguna',
+            role: resolvedRole,
+            isActive: resolvedActive,
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
           };
           if (inviteDoc?.id) newAccountPayload.inviteId = inviteDoc.id;
-          if (inviteDoc?.teacherId) newAccountPayload.teacherId = inviteDoc.teacherId;
-          if (inviteDoc?.assignedClassIds) newAccountPayload.assignedClassIds = inviteDoc.assignedClassIds;
+          if (resolvedTeacherId) newAccountPayload.teacherId = resolvedTeacherId;
+          if (resolvedAssignedClasses.length > 0) {
+            newAccountPayload.assignedClassIds = resolvedAssignedClasses;
+          }
 
           await setDoc(userRef, newAccountPayload);
 
-          if (newAccountPayload.isActive) {
+          if (resolvedActive) {
             setPendingActivationEmail(null);
             setCurrentUser({
               uid: fbUser.uid,
               email: String(newAccountPayload.email),
               displayName: String(newAccountPayload.displayName),
-              role: newAccountPayload.role as UserRole,
-              teacherId: inviteDoc?.teacherId,
-              assignedClassIds: inviteDoc?.assignedClassIds || [],
+              role: resolvedRole,
+              teacherId: resolvedTeacherId,
+              assignedClassIds: resolvedAssignedClasses,
               isActive: true,
               createdAt: new Date().toISOString(),
               updatedAt: new Date().toISOString(),
@@ -597,25 +652,32 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     subscribe('violationsMaster', collection(db, 'violationsMaster'), (docs) => {
       setViolationsMaster(
-        docs.map((d) => ({
-          id: String(d.id),
-          code: String(d.code),
-          name: String(d.name),
-          category: d.category as ViolationMaster['category'],
-          description: d.description ? String(d.description) : undefined,
-          points: Number(d.points),
-          severityLevel: d.severityLevel ? String(d.severityLevel) : undefined,
-          isActive: Boolean(d.isActive),
-          createdAt: tsToIso(d.createdAt),
-          updatedAt: tsToIso(d.updatedAt),
-        }))
+        docs
+          .map((d) => ({
+            id: String(d.id),
+            code: String(d.code),
+            name: String(d.name),
+            category: d.category as ViolationMaster['category'],
+            description: d.description ? String(d.description) : undefined,
+            points: Number(d.points),
+            severityLevel: d.severityLevel ? String(d.severityLevel) : undefined,
+            isActive: Boolean(d.isActive),
+            createdAt: tsToIso(d.createdAt),
+            updatedAt: tsToIso(d.updatedAt),
+          }))
+          .sort(compareViolationCodes)
       );
     });
 
     // Students (scoped by role per firestore.rules)
+    const assignedClassIds = currentUser.assignedClassIds || [];
     const studentQuery =
       role === 'wali_kelas'
-        ? query(collection(db, 'students'), where('homeroomTeacherUid', '==', currentUser.uid))
+        ? assignedClassIds.length === 1
+          ? query(collection(db, 'students'), where('currentClassId', '==', assignedClassIds[0]))
+          : assignedClassIds.length > 1
+          ? query(collection(db, 'students'), where('currentClassId', 'in', assignedClassIds.slice(0, 10)))
+          : query(collection(db, 'students'), where('homeroomTeacherUid', '==', currentUser.uid))
         : role === 'guru'
         ? query(collection(db, 'students'), where('status', '==', 'Aktif'))
         : collection(db, 'students');
@@ -648,7 +710,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const vrQuery = isAdminOrKesiswaan
       ? collection(db, 'violationRecords')
       : role === 'wali_kelas'
-      ? query(collection(db, 'violationRecords'), where('homeroomTeacherUid', '==', currentUser.uid))
+      ? assignedClassIds.length === 1
+        ? query(collection(db, 'violationRecords'), where('classId', '==', assignedClassIds[0]))
+        : assignedClassIds.length > 1
+        ? query(collection(db, 'violationRecords'), where('classId', 'in', assignedClassIds.slice(0, 10)))
+        : query(collection(db, 'violationRecords'), where('homeroomTeacherUid', '==', currentUser.uid))
       : query(collection(db, 'violationRecords'), where('recorderUserId', '==', currentUser.uid));
 
     subscribe('violationRecords', vrQuery, (docs) => {
@@ -689,6 +755,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (isAdminOrKesiswaan || role === 'wali_kelas') {
       const crQuery = isAdminOrKesiswaan
         ? collection(db, 'coachingRecords')
+        : assignedClassIds.length === 1
+        ? query(collection(db, 'coachingRecords'), where('classId', '==', assignedClassIds[0]))
+        : assignedClassIds.length > 1
+        ? query(collection(db, 'coachingRecords'), where('classId', 'in', assignedClassIds.slice(0, 10)))
         : query(collection(db, 'coachingRecords'), where('homeroomTeacherUid', '==', currentUser.uid));
 
       subscribe('coachingRecords', crQuery, (docs) => {
@@ -898,30 +968,155 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [students, violationRecords, schoolSettings, semesters]
   );
 
-  // Auth Actions
-  const loginWithGoogle = useCallback(async () => {
-    try {
-      setAppMode('firebase');
-      await signInWithPopup(auth, googleProvider);
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : 'Gagal masuk dengan akun Google.';
-      notify('error', msg);
+  // Ensure activeMenu stays valid when currentUser changes
+  useEffect(() => {
+    if (currentUser && !canAccessMenu(currentUser.role, activeMenu)) {
+      setActiveMenuState('dashboard');
     }
-  }, [notify]);
+  }, [currentUser, activeMenu]);
 
-  const loginSandboxUser = useCallback(
-    (uid: string) => {
-      const store = loadSandboxStore();
-      const found = store.users.find((u) => u.uid === uid) || SANDBOX_USERS[0];
-      setAppMode('sandbox');
-      setPendingActivationEmail(null);
-      setCurrentUser(found);
-      applySandboxStore(store);
-      setAuthReady(true);
-      if (!canAccessMenu(found.role, activeMenu)) {
-        setActiveMenuState('dashboard');
+  // Auth Actions
+  const loginWithRoleCredentials = useCallback(
+    async (payload: {
+      identifier: string;
+      password: string;
+      role?: UserRole;
+      mode?: 'firebase' | 'local';
+    }): Promise<{ ok: boolean; error?: string; needsEmailProviderSetup?: boolean }> => {
+      const normalizedId = payload.identifier.trim().toLowerCase();
+      const rawPassword = payload.password;
+
+      if (!normalizedId || !rawPassword) {
+        const msg = 'Harap isi username/email dan password.';
+        notify('error', msg);
+        return { ok: false, error: msg };
       }
-      notify('info', `Masuk ke Mode Simulasi Lokal sebagai ${found.displayName} (${ROLE_LABELS[found.role]}).`);
+
+      // Check built-in role credentials for username -> email mapping & role verification
+      const matchedCred = ROLE_DEFAULT_CREDENTIALS.find(
+        (c) =>
+          c.username.toLowerCase() === normalizedId ||
+          c.email.toLowerCase() === normalizedId
+      );
+
+      if (matchedCred && payload.role && matchedCred.role !== payload.role) {
+        const msg = `Akun "${payload.identifier.trim()}" terdaftar sebagai ${ROLE_LABELS[matchedCred.role]}, bukan ${ROLE_LABELS[payload.role]}.`;
+        notify('error', msg);
+        return { ok: false, error: msg };
+      }
+
+      // Optional explicit local fallback mode
+      if (payload.mode === 'local') {
+        if (!matchedCred) {
+          const msg = 'Mode lokal hanya tersedia untuk 4 akun peran bawaan.';
+          notify('error', msg);
+          return { ok: false, error: msg };
+        }
+        if (rawPassword !== matchedCred.defaultPassword) {
+          const msg = 'Password tidak sesuai untuk akun peran ini.';
+          notify('error', msg);
+          return { ok: false, error: msg };
+        }
+        const store = loadSandboxStore();
+        const found =
+          store.users.find(
+            (u) =>
+              u.uid === matchedCred.uid ||
+              u.email.toLowerCase() === matchedCred.email.toLowerCase()
+          ) ||
+          SANDBOX_USERS.find((u) => u.uid === matchedCred.uid) ||
+          SANDBOX_USERS[0];
+
+        setAppMode('sandbox');
+        setPendingActivationEmail(null);
+        setCurrentUser(found);
+        applySandboxStore(store);
+        setAuthReady(true);
+        if (!canAccessMenu(found.role, activeMenu)) {
+          setActiveMenuState('dashboard');
+        }
+        notify('success', `Masuk ke Mode Lokal sebagai ${found.displayName}.`);
+        return { ok: true };
+      }
+
+      // Default: Connect directly to Firebase Auth & Cloud Firestore
+      const targetEmail = matchedCred
+        ? matchedCred.email
+        : normalizedId.includes('@')
+        ? normalizedId
+        : '';
+
+      if (!targetEmail) {
+        const notFoundMsg =
+          'Username tidak dikenali. Gunakan username peran (superadmin/kesiswaan/guru/walikelas) atau alamat email Firebase yang valid.';
+        notify('error', notFoundMsg);
+        return { ok: false, error: notFoundMsg };
+      }
+
+      try {
+        setAppMode('firebase');
+        await signInWithEmailAndPassword(auth, targetEmail, rawPassword);
+        notify('success', 'Berhasil terhubung ke database Firebase.');
+        return { ok: true };
+      } catch (error) {
+        const code = (error as { code?: string })?.code || '';
+
+        // Auto-create built-in role account in Firebase Auth on first login
+        if (
+          matchedCred &&
+          rawPassword === matchedCred.defaultPassword &&
+          (code === 'auth/user-not-found' || code === 'auth/invalid-credential')
+        ) {
+          try {
+            await createUserWithEmailAndPassword(
+              auth,
+              matchedCred.email,
+              matchedCred.defaultPassword
+            );
+            notify(
+              'success',
+              `Akun Firebase ${matchedCred.displayName} berhasil dibuat & terhubung.`
+            );
+            return { ok: true };
+          } catch (createError) {
+            const createCode = (createError as { code?: string })?.code || '';
+            setAppMode(null);
+            if (createCode === 'auth/operation-not-allowed') {
+              const msg =
+                'Provider Email/Password belum diaktifkan di Firebase Console.';
+              notify('error', msg);
+              return { ok: false, error: msg, needsEmailProviderSetup: true };
+            }
+            if (createCode === 'auth/email-already-in-use') {
+              const msg = 'Password tidak sesuai dengan akun Firebase yang sudah terdaftar.';
+              notify('error', msg);
+              return { ok: false, error: msg };
+            }
+            const msg = 'Gagal menginisialisasi akun di Firebase Auth.';
+            notify('error', msg);
+            return { ok: false, error: msg };
+          }
+        }
+
+        setAppMode(null);
+        if (code === 'auth/operation-not-allowed') {
+          const msg = 'Provider Email/Password belum diaktifkan di Firebase Console.';
+          notify('error', msg);
+          return { ok: false, error: msg, needsEmailProviderSetup: true };
+        }
+        if (
+          code === 'auth/invalid-credential' ||
+          code === 'auth/wrong-password' ||
+          code === 'auth/user-not-found'
+        ) {
+          const msg = 'Email atau password tidak sesuai.';
+          notify('error', msg);
+          return { ok: false, error: msg };
+        }
+        const msg = 'Gagal terhubung ke Firebase Auth. Periksa koneksi internet Anda.';
+        notify('error', msg);
+        return { ok: false, error: msg };
+      }
     },
     [activeMenu, applySandboxStore, notify]
   );
@@ -974,29 +1169,30 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (appMode !== 'firebase' || !currentUser || currentUser.role !== 'super_admin') return;
     const seed = createInitialSeedData(currentUser.uid);
     try {
-      const batch = writeBatch(db);
-      batch.set(doc(db, 'schoolSettings', 'main'), {
+      // Phase 1: Master & core reference documents (must exist before transactional references)
+      const masterBatch = writeBatch(db);
+      masterBatch.set(doc(db, 'schoolSettings', 'main'), {
         ...seed.schoolSettings,
         updatedAt: serverTimestamp(),
         updatedBy: currentUser.uid,
       });
 
       for (const ay of seed.academicYears) {
-        batch.set(doc(db, 'academicYears', ay.id), {
+        masterBatch.set(doc(db, 'academicYears', ay.id), {
           ...ay,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
       }
       for (const sem of seed.semesters) {
-        batch.set(doc(db, 'semesters', sem.id), {
+        masterBatch.set(doc(db, 'semesters', sem.id), {
           ...sem,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
       }
       for (const tch of seed.teachers) {
-        batch.set(doc(db, 'teachers', tch.id), {
+        masterBatch.set(doc(db, 'teachers', tch.id), {
           ...tch,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
@@ -1005,7 +1201,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       for (const cls of seed.classes) {
         const cPayload = { ...cls };
         delete cPayload.homeroomTeacherUid;
-        batch.set(doc(db, 'classes', cls.id), {
+        masterBatch.set(doc(db, 'classes', cls.id), {
           ...cPayload,
           homeroomTeacherUid: currentUser.uid,
           createdAt: serverTimestamp(),
@@ -1015,7 +1211,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       for (const stu of seed.students) {
         const sPayload = { ...stu };
         delete sPayload.homeroomTeacherUid;
-        batch.set(doc(db, 'students', stu.id), {
+        masterBatch.set(doc(db, 'students', stu.id), {
           ...sPayload,
           homeroomTeacherUid: currentUser.uid,
           createdAt: serverTimestamp(),
@@ -1023,21 +1219,26 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         });
       }
       for (const ch of seed.classHistories) {
-        batch.set(doc(db, 'studentClassHistory', ch.id), {
+        masterBatch.set(doc(db, 'studentClassHistory', ch.id), {
           ...ch,
           createdBy: currentUser.uid,
           createdAt: serverTimestamp(),
         });
       }
       for (const vm of seed.violationsMaster) {
-        batch.set(doc(db, 'violationsMaster', vm.id), {
+        masterBatch.set(doc(db, 'violationsMaster', vm.id), {
           ...vm,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
       }
+
+      await masterBatch.commit();
+
+      // Phase 2: Violation & coaching records referencing committed students & violationsMaster
+      const txBatch = writeBatch(db);
       for (const vr of seed.violationRecords) {
-        batch.set(doc(db, 'violationRecords', vr.id), {
+        txBatch.set(doc(db, 'violationRecords', vr.id), {
           ...vr,
           recorderUserId: currentUser.uid,
           homeroomTeacherUid: currentUser.uid,
@@ -1046,7 +1247,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         });
       }
       for (const cr of seed.coachingRecords) {
-        batch.set(doc(db, 'coachingRecords', cr.id), {
+        txBatch.set(doc(db, 'coachingRecords', cr.id), {
           ...cr,
           coachUserId: currentUser.uid,
           homeroomTeacherUid: currentUser.uid,
@@ -1055,7 +1256,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         });
       }
 
-      await batch.commit();
+      await txBatch.commit();
+
       await recordAuditLog(
         'INISIALISASI_DATA_FIRESTORE',
         'Pengaturan',
@@ -1732,15 +1934,242 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [appMode, currentUser, notify, recordAuditLog, schoolSettings.activeAcademicYearId, teachers, updateSandboxStore, users]
   );
 
+  const bulkImportClasses = useCallback(
+    async (
+      rows: Array<{
+        name: string;
+        gradeLevel?: string;
+        academicYearName?: string;
+        homeroomTeacherName?: string;
+        isActive?: boolean;
+      }>
+    ): Promise<{ added: number; skipped: number }> => {
+      if (!currentUser) return { added: 0, skipped: rows.length };
+      const now = new Date().toISOString();
+      const existingNames = new Set(classes.map((c) => c.name.trim().toLowerCase()));
+
+      const validNew: SchoolClass[] = [];
+      const teacherClassMap = new Map<string, string>();
+      const assignedTeacherIdsInBatch = new Set<string>();
+      const displacedClassIds = new Set<string>();
+      let skipped = 0;
+
+      const normalizeGradeLevel = (
+        rawGrade: string | undefined,
+        className: string
+      ): SchoolClass['gradeLevel'] => {
+        const g = (rawGrade || '').trim().toUpperCase();
+        if (g === 'X' || g === '10') return 'X';
+        if (g === 'XI' || g === '11') return 'XI';
+        if (g === 'XII' || g === '12') return 'XII';
+        const upperName = className.trim().toUpperCase();
+        if (upperName.startsWith('XII') || upperName.startsWith('12')) return 'XII';
+        if (upperName.startsWith('XI') || upperName.startsWith('11')) return 'XI';
+        return 'X';
+      };
+
+      const defaultYearId =
+        schoolSettings.activeAcademicYearId || academicYears[0]?.id || 'ay-2025-2026';
+
+      for (const row of rows) {
+        const name = String(row.name || '').trim().slice(0, 50);
+        if (!name) {
+          skipped += 1;
+          continue;
+        }
+        const nameKey = name.toLowerCase();
+        if (existingNames.has(nameKey)) {
+          skipped += 1;
+          continue;
+        }
+        existingNames.add(nameKey);
+
+        const gradeLevel = normalizeGradeLevel(row.gradeLevel, name);
+        const yearQuery = String(row.academicYearName || '').trim().toLowerCase();
+        const matchedYear = yearQuery
+          ? academicYears.find(
+              (ay) =>
+                ay.name.trim().toLowerCase() === yearQuery ||
+                ay.id.trim().toLowerCase() === yearQuery
+            )
+          : undefined;
+        const academicYearId = matchedYear?.id || defaultYearId;
+
+        const teacherQuery = String(row.homeroomTeacherName || '').trim().toLowerCase();
+        const matchedTeacher = teacherQuery
+          ? teachers.find(
+              (t) =>
+                t.fullName.trim().toLowerCase() === teacherQuery ||
+                (t.nip && t.nip.trim().toLowerCase() === teacherQuery)
+            )
+          : undefined;
+
+        let homeroomTeacherId = '';
+        let homeroomTeacherName = '';
+        let homeroomTeacherUid = '';
+
+        if (matchedTeacher && !assignedTeacherIdsInBatch.has(matchedTeacher.id)) {
+          assignedTeacherIdsInBatch.add(matchedTeacher.id);
+          homeroomTeacherId = matchedTeacher.id;
+          homeroomTeacherName = matchedTeacher.fullName;
+          const matchedUser = users.find(
+            (u) =>
+              u.teacherId === matchedTeacher.id ||
+              (matchedTeacher.email && u.email === matchedTeacher.email)
+          );
+          homeroomTeacherUid = matchedUser?.uid || '';
+          if (matchedTeacher.homeroomClassId) {
+            displacedClassIds.add(matchedTeacher.homeroomClassId);
+          }
+        }
+
+        const newId = makeId('cls');
+        const cls: SchoolClass = {
+          id: newId,
+          name,
+          gradeLevel,
+          academicYearId,
+          homeroomTeacherId,
+          homeroomTeacherName,
+          homeroomTeacherUid,
+          isActive: row.isActive ?? true,
+          createdAt: now,
+          updatedAt: now,
+        };
+        validNew.push(cls);
+
+        if (homeroomTeacherId) {
+          teacherClassMap.set(homeroomTeacherId, cls.id);
+        }
+      }
+
+      if (validNew.length === 0) {
+        return { added: 0, skipped };
+      }
+
+      if (appMode === 'sandbox') {
+        updateSandboxStore((prev) => ({
+          ...prev,
+          classes: [
+            ...validNew,
+            ...prev.classes.map((c) =>
+              displacedClassIds.has(c.id)
+                ? {
+                    ...c,
+                    homeroomTeacherId: '',
+                    homeroomTeacherName: '',
+                    homeroomTeacherUid: '',
+                    updatedAt: now,
+                  }
+                : c
+            ),
+          ],
+          teachers: prev.teachers.map((t) => {
+            const newClassId = teacherClassMap.get(t.id);
+            return newClassId ? { ...t, homeroomClassId: newClassId, updatedAt: now } : t;
+          }),
+        }));
+      } else {
+        try {
+          type PendingOp =
+            | { type: 'set'; ref: ReturnType<typeof doc>; data: Record<string, unknown> }
+            | { type: 'update'; ref: ReturnType<typeof doc>; data: Record<string, unknown> };
+          const ops: PendingOp[] = [];
+
+          for (const cls of validNew) {
+            const payload: Record<string, unknown> = {
+              id: cls.id,
+              name: cls.name,
+              gradeLevel: cls.gradeLevel,
+              academicYearId: cls.academicYearId,
+              homeroomTeacherId: cls.homeroomTeacherId || '',
+              homeroomTeacherName: cls.homeroomTeacherName || '',
+              isActive: cls.isActive,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            };
+            if (cls.homeroomTeacherUid) payload.homeroomTeacherUid = cls.homeroomTeacherUid;
+            ops.push({ type: 'set', ref: doc(db, 'classes', cls.id), data: payload });
+          }
+
+          for (const oldClassId of displacedClassIds) {
+            ops.push({
+              type: 'update',
+              ref: doc(db, 'classes', oldClassId),
+              data: {
+                homeroomTeacherId: '',
+                homeroomTeacherName: '',
+                homeroomTeacherUid: '',
+                updatedAt: serverTimestamp(),
+              },
+            });
+          }
+
+          for (const [teacherId, classId] of teacherClassMap.entries()) {
+            ops.push({
+              type: 'update',
+              ref: doc(db, 'teachers', teacherId),
+              data: {
+                homeroomClassId: classId,
+                updatedAt: serverTimestamp(),
+              },
+            });
+          }
+
+          const CHUNK_SIZE = 400;
+          for (let i = 0; i < ops.length; i += CHUNK_SIZE) {
+            const batch = writeBatch(db);
+            for (const op of ops.slice(i, i + CHUNK_SIZE)) {
+              if (op.type === 'set') {
+                batch.set(op.ref, op.data);
+              } else {
+                batch.update(op.ref, op.data);
+              }
+            }
+            await batch.commit();
+          }
+        } catch (err) {
+          handleFirestoreError(err, OperationType.WRITE, 'classes-bulk-import');
+        }
+      }
+
+      await recordAuditLog(
+        'IMPORT_KELAS_MASSAL',
+        'Data Kelas',
+        `Mengimpor ${validNew.length} data kelas & rombongan belajar dari Excel (${skipped} baris duplikat/tidak valid dilewati).`
+      );
+      return { added: validNew.length, skipped };
+    },
+    [
+      academicYears,
+      appMode,
+      classes,
+      currentUser,
+      recordAuditLog,
+      schoolSettings.activeAcademicYearId,
+      teachers,
+      updateSandboxStore,
+      users,
+    ]
+  );
+
   // Violation Master CRUD
   const saveViolationMaster = useCallback(
     async (data: Partial<ViolationMaster>, isNew: boolean) => {
       if (!currentUser) return;
       const id = isNew ? makeId('vm') : String(data.id);
       const now = new Date().toISOString();
+      const autoCode = getNextViolationCode(violationsMaster);
+      const requestedCode = String(data.code || '').trim().toUpperCase();
+      const codeExists =
+        isNew &&
+        requestedCode !== '' &&
+        violationsMaster.some((v) => v.code.trim().toUpperCase() === requestedCode);
+      const finalCode = isNew ? (!requestedCode || codeExists ? autoCode : requestedCode) : requestedCode || autoCode;
+
       const item: ViolationMaster = {
         id,
-        code: String(data.code || '').trim(),
+        code: finalCode,
         name: String(data.name || '').trim(),
         category: (data.category as ViolationMaster['category']) || 'Ringan',
         description: data.description?.trim() || '',
@@ -1755,9 +2184,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (appMode === 'sandbox') {
         updateSandboxStore((prev) => ({
           ...prev,
-          violationsMaster: isNew
-            ? [item, ...prev.violationsMaster]
-            : prev.violationsMaster.map((v) => (v.id === id ? item : v)),
+          violationsMaster: (isNew
+            ? [...prev.violationsMaster, item]
+            : prev.violationsMaster.map((v) => (v.id === id ? item : v))
+          ).sort(compareViolationCodes),
         }));
       } else {
         try {
@@ -1790,30 +2220,40 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         id,
         item.name
       );
-      notify('success', `Jenis pelanggaran "${item.name}" berhasil disimpan.`);
+      notify('success', `Jenis pelanggaran ${item.code} — "${item.name}" berhasil disimpan.`);
     },
-    [appMode, currentUser, notify, recordAuditLog, updateSandboxStore]
+    [appMode, currentUser, notify, recordAuditLog, updateSandboxStore, violationsMaster]
   );
 
   const bulkImportViolationsMaster = useCallback(
-    async (rows: Omit<ViolationMaster, 'id' | 'createdAt' | 'updatedAt'>[]) => {
+    async (
+      rows: Array<Omit<ViolationMaster, 'id' | 'code' | 'createdAt' | 'updatedAt'> & { code?: string }>
+    ) => {
       if (!currentUser) return { added: 0, skipped: 0 };
       const existingCodes = new Set(violationsMaster.map((v) => v.code.trim().toUpperCase()));
+      const existingNames = new Set(violationsMaster.map((v) => v.name.trim().toLowerCase()));
       const validNew: ViolationMaster[] = [];
       let skipped = 0;
       const now = new Date().toISOString();
 
       for (const row of rows) {
-        const code = row.code.trim().toUpperCase();
-        if (!code || !row.name.trim() || existingCodes.has(code)) {
+        const cleanName = row.name.trim();
+        if (!cleanName || existingNames.has(cleanName.toLowerCase())) {
           skipped += 1;
           continue;
         }
+        const manualCode = String(row.code || '').trim().toUpperCase();
+        const code =
+          manualCode && !existingCodes.has(manualCode)
+            ? manualCode
+            : getNextViolationCode([...violationsMaster, ...validNew]);
         existingCodes.add(code);
+        existingNames.add(cleanName.toLowerCase());
         validNew.push({
           ...row,
           id: makeId('vm'),
           code,
+          name: cleanName,
           points: Math.max(0, Math.round(Number(row.points) || 0)),
           createdAt: now,
           updatedAt: now,
@@ -1826,7 +2266,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (appMode === 'sandbox') {
         updateSandboxStore((prev) => ({
           ...prev,
-          violationsMaster: [...validNew, ...prev.violationsMaster],
+          violationsMaster: [...prev.violationsMaster, ...validNew].sort(compareViolationCodes),
         }));
       } else {
         try {
@@ -1847,7 +2287,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       await recordAuditLog(
         'IMPORT_MASTER_PELANGGARAN',
         'Jenis Pelanggaran',
-        `Mengimpor ${validNew.length} jenis pelanggaran dari Excel (${skipped} duplikat dilewati).`
+        `Mengimpor ${validNew.length} jenis pelanggaran dari Excel (${skipped} duplikat/kosong dilewati) dengan penomoran otomatis.`
       );
       return { added: validNew.length, skipped };
     },
@@ -3291,6 +3731,126 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     notify('success', `Rekonsiliasi poin untuk ${summaries.length} siswa selesai.`);
   }, [appMode, currentUser, notify, pointsMap, recordAuditLog, schoolSettings, students, updateSandboxStore]);
 
+  const purgeSchoolData = useCallback(
+    async (targets: { students: boolean; teachers: boolean; violations: boolean }) => {
+      if (!currentUser || currentUser.role !== 'super_admin') {
+        notify('error', 'Hanya Super Admin yang dapat menghapus data master secara massal.');
+        return;
+      }
+      if (!targets.students && !targets.teachers && !targets.violations) {
+        notify('error', 'Pilih minimal satu kategori data yang akan dihapus.');
+        return;
+      }
+
+      const deletedParts: string[] = [];
+      if (targets.students) deletedParts.push(`Data Siswa (${students.length})`);
+      if (targets.teachers) deletedParts.push(`Data Guru (${teachers.length})`);
+      if (targets.violations) {
+        deletedParts.push(
+          `Data Pelanggaran (${violationRecords.length} catatan & ${violationsMaster.length} jenis)`
+        );
+      }
+
+      if (appMode === 'sandbox') {
+        updateSandboxStore((prev) => ({
+          ...prev,
+          students: targets.students ? [] : prev.students,
+          classHistories: targets.students ? [] : prev.classHistories,
+          coachingRecords: targets.students ? [] : prev.coachingRecords,
+          teachers: targets.teachers ? [] : prev.teachers,
+          classes: targets.teachers
+            ? prev.classes.map((c) => ({
+                ...c,
+                homeroomTeacherId: '',
+                homeroomTeacherName: '',
+                homeroomTeacherUid: '',
+              }))
+            : prev.classes,
+          violationsMaster: targets.violations ? [] : prev.violationsMaster,
+          violationRecords:
+            targets.violations || targets.students ? [] : prev.violationRecords,
+          pointSummaries:
+            targets.violations || targets.students ? [] : prev.pointSummaries,
+        }));
+      } else {
+        try {
+          type BatchOp = (batch: ReturnType<typeof writeBatch>) => void;
+          const ops: BatchOp[] = [];
+          const seenDeletes = new Set<string>();
+          const queueDelete = (colName: string, id: string) => {
+            const key = `${colName}/${id}`;
+            if (seenDeletes.has(key)) return;
+            seenDeletes.add(key);
+            ops.push((batch) => batch.delete(doc(db, colName, id)));
+          };
+
+          if (targets.students) {
+            students.forEach((s) => queueDelete('students', s.id));
+            classHistories.forEach((ch) => queueDelete('studentClassHistory', ch.id));
+            coachingRecords.forEach((cr) => queueDelete('coachingRecords', cr.id));
+            violationRecords.forEach((vr) => queueDelete('violationRecords', vr.id));
+            pointSummaries.forEach((ps) => queueDelete('studentPointSummaries', ps.id));
+          }
+
+          if (targets.teachers) {
+            teachers.forEach((t) => queueDelete('teachers', t.id));
+            classes.forEach((c) => {
+              if (c.homeroomTeacherId || c.homeroomTeacherName || c.homeroomTeacherUid) {
+                ops.push((batch) =>
+                  batch.update(doc(db, 'classes', c.id), {
+                    homeroomTeacherId: '',
+                    homeroomTeacherName: '',
+                    homeroomTeacherUid: '',
+                    updatedAt: serverTimestamp(),
+                  })
+                );
+              }
+            });
+          }
+
+          if (targets.violations) {
+            violationRecords.forEach((vr) => queueDelete('violationRecords', vr.id));
+            violationsMaster.forEach((vm) => queueDelete('violationsMaster', vm.id));
+            pointSummaries.forEach((ps) => queueDelete('studentPointSummaries', ps.id));
+          }
+
+          const CHUNK_SIZE = 400;
+          for (let i = 0; i < ops.length; i += CHUNK_SIZE) {
+            const batch = writeBatch(db);
+            const slice = ops.slice(i, i + CHUNK_SIZE);
+            slice.forEach((fn) => fn(batch));
+            await batch.commit();
+          }
+        } catch (err) {
+          handleFirestoreError(err, OperationType.DELETE, 'purgeSchoolData');
+          return;
+        }
+      }
+
+      await recordAuditLog(
+        'HAPUS_SEMUA_DATA',
+        'Pengaturan Hapus Data',
+        `Menghapus data secara massal: ${deletedParts.join(', ')}.`
+      );
+      notify('success', `Berhasil menghapus: ${deletedParts.join(', ')}.`);
+    },
+    [
+      appMode,
+      classHistories,
+      classes,
+      coachingRecords,
+      currentUser,
+      notify,
+      pointSummaries,
+      recordAuditLog,
+      students,
+      teachers,
+      updateSandboxStore,
+      violationRecords,
+      violationsMaster,
+    ]
+  );
+
   // Storage upload
   const uploadFileToStorage = useCallback(
     async (file: File, folder: string): Promise<string> => {
@@ -3323,8 +3883,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     quickInputStudentId,
     openQuickInputForStudent,
     clearQuickInputStudentId,
-    loginWithGoogle,
-    loginSandboxUser,
+    loginWithRoleCredentials,
     logout,
     resetSandboxData,
     users,
@@ -3352,6 +3911,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     saveTeacher,
     bulkImportTeachers,
     saveClass,
+    bulkImportClasses,
     saveViolationMaster,
     bulkImportViolationsMaster,
     createViolationRecord,
@@ -3374,6 +3934,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     removeAdminAccess,
     saveDashboardPreferences,
     reconcileAllPointSummaries,
+    purgeSchoolData,
     uploadFileToStorage,
   };
 

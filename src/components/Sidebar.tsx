@@ -23,6 +23,7 @@ import {
   Sliders,
   Gauge,
   Activity,
+  Trash2,
   X,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
@@ -99,6 +100,7 @@ const NAV_GROUPS: NavGroup[] = [
       { id: 'pengaturan-kebijakan', label: 'Kebijakan Akumulasi Poin', icon: Sliders },
       { id: 'pengaturan-batas-poin', label: 'Batas Poin Pembinaan', icon: Gauge },
       { id: 'pengaturan-audit', label: 'Audit Log', icon: Activity },
+      { id: 'pengaturan-hapus-data', label: 'Hapus Semua Data', icon: Trash2 },
     ],
   },
 ];

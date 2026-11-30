@@ -40,7 +40,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenMobileMenu }) => {
             </span>
             <span aria-hidden="true" className="hidden sm:inline">·</span>
             <span className="hidden sm:inline text-slate-500 whitespace-nowrap">
-              {appMode === 'sandbox' ? 'Simulasi Lokal' : 'Database Firebase'}
+              {appMode === 'sandbox' ? 'Mode Lokal' : 'Database Firebase'}
             </span>
           </div>
         </div>

@@ -336,6 +336,7 @@ export type NavMenuId =
   | 'pengaturan-kebijakan'
   | 'pengaturan-batas-poin'
   | 'pengaturan-audit'
+  | 'pengaturan-hapus-data'
   | 'profil-siswa';
 
 export const ROLE_LABELS: Record<UserRole, string> = {
@@ -373,7 +374,7 @@ const ROLE_MENU_PERMISSIONS: Record<UserRole, NavMenuId[]> = {
     'manajemen-kenaikan', 'manajemen-mutasi', 'manajemen-riwayat-kelas',
     'laporan-pelanggaran', 'laporan-siswa', 'laporan-kelas', 'laporan-pembinaan', 'laporan-export',
     'pengaturan-pengguna', 'pengaturan-sekolah', 'pengaturan-tahun', 'pengaturan-semester',
-    'pengaturan-kebijakan', 'pengaturan-batas-poin', 'pengaturan-audit',
+    'pengaturan-kebijakan', 'pengaturan-batas-poin', 'pengaturan-audit', 'pengaturan-hapus-data',
     'profil-siswa',
   ],
   admin_kesiswaan: [

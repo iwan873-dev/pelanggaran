@@ -14,10 +14,12 @@ export const TeachersAndClassesPage: React.FC<{ mode: 'teachers' | 'classes' }> 
     saveTeacher,
     bulkImportTeachers,
     saveClass,
+    bulkImportClasses,
     notify,
   } = useApp();
 
   const teacherFileInputRef = useRef<HTMLInputElement>(null);
+  const classFileInputRef = useRef<HTMLInputElement>(null);
 
   const [teacherModal, setTeacherModal] = useState(false);
   const [editingTeacher, setEditingTeacher] = useState<Teacher | null>(null);
@@ -184,6 +186,124 @@ export const TeachersAndClassesPage: React.FC<{ mode: 'teachers' | 'classes' }> 
       notify('error', 'Gagal membaca berkas Excel. Pastikan format kolom sesuai.');
     } finally {
       if (teacherFileInputRef.current) teacherFileInputRef.current.value = '';
+    }
+  };
+
+  const handleExportClassesExcel = () => {
+    const activeYearName =
+      academicYears.find((ay) => ay.id === schoolSettings.activeAcademicYearId)?.name ||
+      schoolSettings.activeAcademicYearName ||
+      '2025/2026';
+
+    const rows =
+      classes.length > 0
+        ? classes.map((c) => {
+            const yearName =
+              academicYears.find((ay) => ay.id === c.academicYearId)?.name || activeYearName;
+            return {
+              Nama_Kelas: c.name,
+              Tingkat: c.gradeLevel,
+              Tahun_Pelajaran: yearName,
+              Wali_Kelas: c.homeroomTeacherName || '',
+              Status: c.isActive ? 'Aktif' : 'Nonaktif',
+            };
+          })
+        : [
+            {
+              Nama_Kelas: 'X-A',
+              Tingkat: 'X',
+              Tahun_Pelajaran: activeYearName,
+              Wali_Kelas: teachers[0]?.fullName || '',
+              Status: 'Aktif',
+            },
+          ];
+
+    exportRowsToExcel(
+      rows,
+      'Data Kelas',
+      `SIPPS_Data_Kelas_${new Date().toISOString().slice(0, 10)}`
+    );
+    notify(
+      'success',
+      classes.length > 0
+        ? 'Data kelas berhasil diekspor ke file Excel.'
+        : 'Template Excel data kelas berhasil diunduh.'
+    );
+  };
+
+  const handleDownloadClassTemplate = () => {
+    const activeYearName =
+      academicYears.find((ay) => ay.id === schoolSettings.activeAcademicYearId)?.name ||
+      schoolSettings.activeAcademicYearName ||
+      '2025/2026';
+    const sampleTeacher = teachers[0]?.fullName || 'Contoh Nama Wali Kelas, S.Pd';
+
+    const templateRows = [
+      {
+        Nama_Kelas: 'X-A',
+        Tingkat: 'X',
+        Tahun_Pelajaran: activeYearName,
+        Wali_Kelas: sampleTeacher,
+        Status: 'Aktif',
+      },
+      {
+        Nama_Kelas: 'XI-A',
+        Tingkat: 'XI',
+        Tahun_Pelajaran: activeYearName,
+        Wali_Kelas: '',
+        Status: 'Aktif',
+      },
+      {
+        Nama_Kelas: 'XII-A',
+        Tingkat: 'XII',
+        Tahun_Pelajaran: activeYearName,
+        Wali_Kelas: '',
+        Status: 'Aktif',
+      },
+    ];
+    exportRowsToExcel(templateRows, 'Template Data Kelas', 'SIPPS_Template_Import_Kelas');
+    notify('success', 'Template import Excel data kelas berhasil diunduh.');
+  };
+
+  const handleImportClassesExcel = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const rawRows = await parseExcelFile(file);
+      const mapped = rawRows.map((r) => {
+        const rawStatus = String(r.Status ?? r.status ?? 'Aktif')
+          .trim()
+          .toLowerCase();
+        const isActive = !['nonaktif', 'tidak aktif', 'tidak', 'false', '0', 'no'].includes(
+          rawStatus
+        );
+
+        return {
+          name: String(
+            r.Nama_Kelas ?? r.nama_kelas ?? r.Kelas ?? r.kelas ?? r.Nama ?? r.nama ?? ''
+          ).trim(),
+          gradeLevel: String(
+            r.Tingkat ?? r.tingkat ?? r.Level ?? r.level ?? r.Grade ?? ''
+          ).trim(),
+          academicYearName: String(
+            r.Tahun_Pelajaran ?? r.tahun_pelajaran ?? r.Tahun ?? r.tahun ?? ''
+          ).trim(),
+          homeroomTeacherName: String(
+            r.Wali_Kelas ?? r.wali_kelas ?? r.WaliKelas ?? ''
+          ).trim(),
+          isActive,
+        };
+      });
+
+      const res = await bulkImportClasses(mapped);
+      notify(
+        'success',
+        `Import selesai: ${res.added} kelas ditambahkan, ${res.skipped} duplikat/tidak valid dilewati.`
+      );
+    } catch {
+      notify('error', 'Gagal membaca berkas Excel. Pastikan format kolom sesuai.');
+    } finally {
+      if (classFileInputRef.current) classFileInputRef.current.value = '';
     }
   };
 
@@ -378,21 +498,54 @@ export const TeachersAndClassesPage: React.FC<{ mode: 'teachers' | 'classes' }> 
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="min-w-0 flex-1">
           <h2 className="font-display text-xl font-bold text-slate-900">Data Kelas & Rombongan Belajar</h2>
           <p className="text-sm text-slate-500 mt-0.5">
             Kelola tingkat kelas (X, XI, XII) dan penetapan wali kelas.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={openAddClass}
-          className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#1E3A8A] hover:bg-[#172554] rounded-lg"
-        >
-          <Plus className="w-4 h-4" />
-          Tambah Kelas
-        </button>
+        <div className="flex flex-wrap md:flex-nowrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={handleExportClassesExcel}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
+          >
+            <Download className="w-4 h-4" />
+            Export Excel
+          </button>
+          <button
+            type="button"
+            onClick={handleDownloadClassTemplate}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 rounded-lg transition-colors whitespace-nowrap shrink-0"
+          >
+            <FileSpreadsheet className="w-4 h-4" />
+            Template Excel
+          </button>
+          <input
+            ref={classFileInputRef}
+            type="file"
+            accept=".xlsx,.xls,.csv"
+            onChange={handleImportClassesExcel}
+            className="hidden"
+          />
+          <button
+            type="button"
+            onClick={() => classFileInputRef.current?.click()}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#1E3A8A] bg-sky-50 border border-sky-200 hover:bg-sky-100 rounded-lg transition-colors whitespace-nowrap shrink-0"
+          >
+            <Upload className="w-4 h-4" />
+            Import Excel
+          </button>
+          <button
+            type="button"
+            onClick={openAddClass}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#1E3A8A] hover:bg-[#172554] rounded-lg transition-colors whitespace-nowrap shrink-0"
+          >
+            <Plus className="w-4 h-4" />
+            Tambah Kelas
+          </button>
+        </div>
       </div>
 
       <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
@@ -449,6 +602,14 @@ export const TeachersAndClassesPage: React.FC<{ mode: 'teachers' | 'classes' }> 
               )}
             </tbody>
           </table>
+        </div>
+        <div className="px-4 py-2.5 bg-slate-50 border-t border-slate-200 text-[11px] text-slate-500">
+          Format kolom Import Excel: <span className="font-semibold text-slate-700">Nama_Kelas</span>,{' '}
+          <span className="font-semibold text-slate-700">Tingkat</span> (X/XI/XII),{' '}
+          <span className="font-semibold text-slate-700">Tahun_Pelajaran</span> (opsional),{' '}
+          <span className="font-semibold text-slate-700">Wali_Kelas</span> (opsional, sesuai nama guru),{' '}
+          <span className="font-semibold text-slate-700">Status</span> (Aktif/Nonaktif). Gunakan{' '}
+          <span className="font-semibold text-slate-700">Template Excel</span> untuk mengunduh contoh format siap isi.
         </div>
       </div>
 
