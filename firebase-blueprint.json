@@ -1,0 +1,401 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Akun pengguna SIPPS beserta peran RBAC dan kelas binaan.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["super_admin", "admin_kesiswaan", "guru", "wali_kelas"] },
+        "teacherId": { "type": "string", "maxLength": 128 },
+        "inviteId": { "type": "string", "maxLength": 128 },
+        "assignedClassIds": { "type": "array", "description": "Maksimal 10 ID kelas binaan untuk wali kelas atau guru." },
+        "dashboardPreferences": { "type": "object", "description": "Preferensi visibilitas kartu statistik, grafik, dan widget dashboard per pengguna." },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "isActive", "createdAt", "updatedAt"]
+    },
+    "UserInvite": {
+      "title": "UserInvite",
+      "description": "Undangan pra-otorisasi peran pengguna sebelum login Google pertama.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["super_admin", "admin_kesiswaan", "guru", "wali_kelas"] },
+        "teacherId": { "type": "string", "maxLength": 128 },
+        "assignedClassIds": { "type": "array", "description": "Daftar ID kelas binaan." },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "displayName", "role", "isActive", "createdAt", "updatedAt"]
+    },
+    "Student": {
+      "title": "Student",
+      "description": "Data induk siswa dengan ID permanen lintas kenaikan kelas.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "nis": { "type": "string", "minLength": 2, "maxLength": 30 },
+        "nisn": { "type": "string", "maxLength": 30 },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 150 },
+        "gender": { "type": "string", "enum": ["L", "P"] },
+        "birthPlace": { "type": "string", "maxLength": 100 },
+        "birthDate": { "type": "string", "maxLength": 20 },
+        "address": { "type": "string", "maxLength": 300 },
+        "currentClassId": { "type": "string", "maxLength": 128 },
+        "currentClassName": { "type": "string", "maxLength": 50 },
+        "homeroomTeacherUid": { "type": "string", "maxLength": 128 },
+        "entryYear": { "type": "integer" },
+        "parentName": { "type": "string", "maxLength": 150 },
+        "parentPhone": { "type": "string", "maxLength": 30 },
+        "status": { "type": "string", "enum": ["Aktif", "Nonaktif", "Lulus", "Pindah"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "nis", "fullName", "gender", "currentClassId", "currentClassName", "entryYear", "status", "createdAt", "updatedAt"]
+    },
+    "Teacher": {
+      "title": "Teacher",
+      "description": "Data guru, wali kelas, dan kewenangan pencatatan pelanggaran.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "nip": { "type": "string", "maxLength": 40 },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 150 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "subject": { "type": "string", "maxLength": 100 },
+        "canInputViolation": { "type": "boolean" },
+        "homeroomClassId": { "type": "string", "maxLength": 128 },
+        "accessibleClassIds": { "type": "array", "description": "Daftar ID kelas yang dapat diakses guru." },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "fullName", "canInputViolation", "isActive", "createdAt", "updatedAt"]
+    },
+    "SchoolClass": {
+      "title": "SchoolClass",
+      "description": "Data rombongan belajar / kelas dan wali kelasnya.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "gradeLevel": { "type": "string", "enum": ["X", "XI", "XII"] },
+        "academicYearId": { "type": "string", "maxLength": 128 },
+        "homeroomTeacherId": { "type": "string", "maxLength": 128 },
+        "homeroomTeacherName": { "type": "string", "maxLength": 150 },
+        "homeroomTeacherUid": { "type": "string", "maxLength": 128 },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "gradeLevel", "academicYearId", "isActive", "createdAt", "updatedAt"]
+    },
+    "AcademicYear": {
+      "title": "AcademicYear",
+      "description": "Pengaturan tahun pelajaran sekolah (hanya satu aktif).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 4, "maxLength": 30 },
+        "startDate": { "type": "string", "maxLength": 20 },
+        "endDate": { "type": "string", "maxLength": 20 },
+        "status": { "type": "string", "enum": ["Aktif", "Arsip", "Mendatang"] },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "startDate", "endDate", "status", "isActive", "createdAt", "updatedAt"]
+    },
+    "Semester": {
+      "title": "Semester",
+      "description": "Semester Ganjil atau Genap pada tahun pelajaran.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "academicYearId": { "type": "string", "maxLength": 128 },
+        "academicYearName": { "type": "string", "maxLength": 30 },
+        "name": { "type": "string", "enum": ["Ganjil", "Genap"] },
+        "startDate": { "type": "string", "maxLength": 20 },
+        "endDate": { "type": "string", "maxLength": 20 },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "academicYearId", "name", "startDate", "endDate", "isActive", "createdAt", "updatedAt"]
+    },
+    "ViolationMaster": {
+      "title": "ViolationMaster",
+      "description": "Master jenis pelanggaran tata tertib dan bobot poin.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "minLength": 2, "maxLength": 30 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "category": { "type": "string", "enum": ["Ringan", "Sedang", "Berat", "Sangat Berat"] },
+        "description": { "type": "string", "maxLength": 500 },
+        "points": { "type": "integer" },
+        "severityLevel": { "type": "string", "maxLength": 40 },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "code", "name", "category", "points", "isActive", "createdAt", "updatedAt"]
+    },
+    "ViolationRecord": {
+      "title": "ViolationRecord",
+      "description": "Transaksi pencatatan pelanggaran siswa dengan snapshot poin historis.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "incidentDate": { "type": "string", "maxLength": 20 },
+        "studentId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "studentNis": { "type": "string", "maxLength": 30 },
+        "studentName": { "type": "string", "maxLength": 150 },
+        "classId": { "type": "string", "maxLength": 128 },
+        "className": { "type": "string", "maxLength": 50 },
+        "homeroomTeacherUid": { "type": "string", "maxLength": 128 },
+        "academicYearId": { "type": "string", "maxLength": 128 },
+        "academicYearName": { "type": "string", "maxLength": 30 },
+        "semesterId": { "type": "string", "maxLength": 128 },
+        "semesterName": { "type": "string", "maxLength": 20 },
+        "violationId": { "type": "string", "maxLength": 128 },
+        "violationCode": { "type": "string", "maxLength": 30 },
+        "violationNameSnapshot": { "type": "string", "maxLength": 200 },
+        "categorySnapshot": { "type": "string", "enum": ["Ringan", "Sedang", "Berat", "Sangat Berat"] },
+        "pointsSnapshot": { "type": "integer" },
+        "severitySnapshot": { "type": "string", "maxLength": 40 },
+        "chronology": { "type": "string", "maxLength": 1000 },
+        "location": { "type": "string", "maxLength": 150 },
+        "recorderUserId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "recorderName": { "type": "string", "maxLength": 150 },
+        "evidenceUrl": { "type": "string", "maxLength": 500 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["Tercatat", "Dikoreksi", "Dibatalkan"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "incidentDate", "studentId", "studentName", "classId", "className",
+        "academicYearId", "semesterId", "violationId", "violationNameSnapshot",
+        "categorySnapshot", "pointsSnapshot", "chronology", "location",
+        "recorderUserId", "recorderName", "status", "createdAt", "updatedAt"
+      ]
+    },
+    "StudentClassHistory": {
+      "title": "StudentClassHistory",
+      "description": "Riwayat penempatan kelas siswa per tahun pelajaran.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "studentNis": { "type": "string", "maxLength": 30 },
+        "studentName": { "type": "string", "maxLength": 150 },
+        "academicYearId": { "type": "string", "maxLength": 128 },
+        "academicYearName": { "type": "string", "maxLength": 30 },
+        "classId": { "type": "string", "maxLength": 128 },
+        "className": { "type": "string", "maxLength": 50 },
+        "gradeLevel": { "type": "string", "maxLength": 10 },
+        "status": { "type": "string", "enum": ["Aktif", "Naik Kelas", "Tinggal Kelas", "Lulus", "Pindah Sekolah", "Dibatalkan"] },
+        "promotionTransactionId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "studentId", "academicYearId", "classId", "className", "gradeLevel", "status", "createdAt", "createdBy"]
+    },
+    "StudentPointSummary": {
+      "title": "StudentPointSummary",
+      "description": "Ringkasan poin siswa yang direkonsiliasi dari catatan pelanggaran asli.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "academicYearId": { "type": "string", "maxLength": 128 },
+        "semesterId": { "type": "string", "maxLength": 128 },
+        "classId": { "type": "string", "maxLength": 128 },
+        "semesterPoints": { "type": "integer" },
+        "yearPoints": { "type": "integer" },
+        "historicalPoints": { "type": "integer" },
+        "violationCount": { "type": "integer" },
+        "reconciledAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "studentId", "academicYearId", "semesterId", "semesterPoints", "yearPoints", "historicalPoints", "violationCount", "updatedAt"]
+    },
+    "CoachingRecord": {
+      "title": "CoachingRecord",
+      "description": "Catatan pembinaan dan tindak lanjut siswa.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "coachingDate": { "type": "string", "maxLength": 20 },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "studentNis": { "type": "string", "maxLength": 30 },
+        "studentName": { "type": "string", "maxLength": 150 },
+        "classId": { "type": "string", "maxLength": 128 },
+        "className": { "type": "string", "maxLength": 50 },
+        "homeroomTeacherUid": { "type": "string", "maxLength": 128 },
+        "academicYearId": { "type": "string", "maxLength": 128 },
+        "semesterId": { "type": "string", "maxLength": 128 },
+        "pointsAtCoaching": { "type": "integer" },
+        "coachingType": {
+          "type": "string",
+          "enum": [
+            "Teguran lisan",
+            "Teguran tertulis",
+            "Konseling",
+            "Pembinaan wali kelas",
+            "Pembinaan kesiswaan",
+            "Pemanggilan orang tua/wali",
+            "Rapat penanganan bersama pihak sekolah"
+          ]
+        },
+        "coachUserId": { "type": "string", "maxLength": 128 },
+        "coachName": { "type": "string", "maxLength": 150 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "followUp": { "type": "string", "maxLength": 500 },
+        "completionStatus": { "type": "string", "enum": ["Dalam Proses", "Terjadwal", "Selesai"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "coachingDate", "studentId", "studentName", "pointsAtCoaching", "coachingType", "coachUserId", "coachName", "completionStatus", "createdAt", "updatedAt"]
+    },
+    "SchoolSetting": {
+      "title": "SchoolSetting",
+      "description": "Identitas sekolah, periode aktif, kebijakan akumulasi, dan batas poin pembinaan.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "schoolName": { "type": "string", "minLength": 2, "maxLength": 150 },
+        "npsn": { "type": "string", "maxLength": 20 },
+        "address": { "type": "string", "maxLength": 300 },
+        "logoUrl": { "type": "string", "maxLength": 500 },
+        "principalName": { "type": "string", "maxLength": 150 },
+        "vicePrincipalStudentAffairs": { "type": "string", "maxLength": 150 },
+        "activeAcademicYearId": { "type": "string", "maxLength": 128 },
+        "activeAcademicYearName": { "type": "string", "maxLength": 30 },
+        "activeSemesterId": { "type": "string", "maxLength": 128 },
+        "activeSemesterName": { "type": "string", "maxLength": 20 },
+        "accumulationPolicy": {
+          "type": "string",
+          "enum": ["reset_semester", "reset_year", "cumulative_all", "cumulative_with_history"]
+        },
+        "pointThresholds": { "type": "array", "description": "Konfigurasi rentang poin dan rekomendasi pembinaan." },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "schoolName", "npsn", "accumulationPolicy", "updatedAt"]
+    },
+    "PromotionTransaction": {
+      "title": "PromotionTransaction",
+      "description": "Log transaksi kenaikan kelas massal atau manual beserta dukungan pemulihan.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["Massal", "Manual"] },
+        "sourceAcademicYearId": { "type": "string", "maxLength": 128 },
+        "targetAcademicYearId": { "type": "string", "maxLength": 128 },
+        "sourceClassId": { "type": "string", "maxLength": 128 },
+        "targetClassId": { "type": "string", "maxLength": 128 },
+        "studentIds": { "type": "array", "description": "Daftar ID siswa pada batch kenaikan kelas." },
+        "itemCount": { "type": "integer" },
+        "status": { "type": "string", "enum": ["Selesai", "Dibatalkan"] },
+        "notes": { "type": "string", "maxLength": 500 },
+        "executedBy": { "type": "string", "maxLength": 128 },
+        "executedByName": { "type": "string", "maxLength": 150 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "type", "sourceAcademicYearId", "targetAcademicYearId", "itemCount", "status", "executedBy", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Catatan audit tidak dapat diubah untuk seluruh perubahan penting sistem.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "action": { "type": "string", "maxLength": 80 },
+        "module": { "type": "string", "maxLength": 80 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "targetLabel": { "type": "string", "maxLength": 200 },
+        "actorUserId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorName": { "type": "string", "maxLength": 150 },
+        "actorRole": { "type": "string", "maxLength": 40 },
+        "details": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "action", "module", "actorUserId", "actorName", "actorRole", "details", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Profil pengguna SIPPS dan peran RBAC."
+    },
+    "/userInvites/{inviteId}": {
+      "schema": { "$ref": "#/entities/UserInvite" },
+      "description": "Undangan peran pengguna berdasarkan email Google."
+    },
+    "/students/{studentId}": {
+      "schema": { "$ref": "#/entities/Student" },
+      "description": "Data permanen siswa."
+    },
+    "/teachers/{teacherId}": {
+      "schema": { "$ref": "#/entities/Teacher" },
+      "description": "Data guru dan wali kelas."
+    },
+    "/classes/{classId}": {
+      "schema": { "$ref": "#/entities/SchoolClass" },
+      "description": "Daftar rombongan belajar."
+    },
+    "/academicYears/{academicYearId}": {
+      "schema": { "$ref": "#/entities/AcademicYear" },
+      "description": "Pengaturan tahun pelajaran."
+    },
+    "/semesters/{semesterId}": {
+      "schema": { "$ref": "#/entities/Semester" },
+      "description": "Pengaturan semester."
+    },
+    "/violationsMaster/{violationId}": {
+      "schema": { "$ref": "#/entities/ViolationMaster" },
+      "description": "Master jenis pelanggaran dan bobot poin."
+    },
+    "/violationRecords/{recordId}": {
+      "schema": { "$ref": "#/entities/ViolationRecord" },
+      "description": "Riwayat pencatatan pelanggaran siswa."
+    },
+    "/studentClassHistory/{historyId}": {
+      "schema": { "$ref": "#/entities/StudentClassHistory" },
+      "description": "Riwayat kelas siswa antar tahun pelajaran."
+    },
+    "/studentPointSummaries/{summaryId}": {
+      "schema": { "$ref": "#/entities/StudentPointSummary" },
+      "description": "Rekapitulasi poin siswa yang direkonsiliasi."
+    },
+    "/coachingRecords/{coachingId}": {
+      "schema": { "$ref": "#/entities/CoachingRecord" },
+      "description": "Catatan pembinaan dan tindak lanjut siswa."
+    },
+    "/schoolSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/SchoolSetting" },
+      "description": "Identitas sekolah dan kebijakan sistem."
+    },
+    "/promotionTransactions/{txId}": {
+      "schema": { "$ref": "#/entities/PromotionTransaction" },
+      "description": "Transaksi kenaikan kelas dan mutasi siswa."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Log audit permanen (append-only)."
+    }
+  }
+}

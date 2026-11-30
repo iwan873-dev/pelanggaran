@@ -1,0 +1,6 @@
+{
+  "name": "SIPPS — Sistem Informasi Poin Pelanggaran Siswa",
+  "description": "Sistem Informasi Poin Pelanggaran Siswa (SIPPS) untuk mengelola tata tertib, pencatatan pelanggaran, akumulasi poin, pembinaan, kenaikan kelas, dan pelaporan kedisiplinan siswa secara terintegrasi.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
