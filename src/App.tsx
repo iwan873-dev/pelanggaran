@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { AppProvider, useApp } from './context/AppContext';
+import { ThemeProvider } from './context/ThemeContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { LoginView } from './components/LoginView';
 import { Sidebar } from './components/Sidebar';
@@ -120,9 +121,11 @@ const AppWorkspace: React.FC = () => {
 export default function App() {
   return (
     <ErrorBoundary>
-      <AppProvider>
-        <AppWorkspace />
-      </AppProvider>
+      <ThemeProvider>
+        <AppProvider>
+          <AppWorkspace />
+        </AppProvider>
+      </ThemeProvider>
     </ErrorBoundary>
   );
 }

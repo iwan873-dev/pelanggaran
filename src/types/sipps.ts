@@ -340,8 +340,8 @@ export type NavMenuId =
   | 'profil-siswa';
 
 export const ROLE_LABELS: Record<UserRole, string> = {
-  super_admin: 'Super Admin',
-  admin_kesiswaan: 'Admin Kesiswaan',
+  super_admin: 'Admin',
+  admin_kesiswaan: 'Kesiswaan',
   guru: 'Guru',
   wali_kelas: 'Wali Kelas',
 };

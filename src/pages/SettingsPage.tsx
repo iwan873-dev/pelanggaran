@@ -213,10 +213,10 @@ export const SettingsPage: React.FC<{ section: SettingsSection }> = ({ section }
       <div className="space-y-6">
         <div>
           <h2 className="font-display text-xl font-bold text-slate-900">
-            Pengguna & Hak Akses — Admin Kesiswaan
+            Pengguna & Hak Akses — Kesiswaan
           </h2>
           <p className="text-sm text-slate-500 mt-0.5">
-            Pilih satu atau lebih guru dari daftar Data Guru untuk diberi hak akses sebagai Admin Kesiswaan.
+            Pilih satu atau lebih guru dari daftar Data Guru untuk diberi hak akses sebagai Kesiswaan.
           </p>
         </div>
 
@@ -225,7 +225,7 @@ export const SettingsPage: React.FC<{ section: SettingsSection }> = ({ section }
           className="bg-white border border-slate-200 rounded-xl p-5 space-y-3"
         >
           <h3 className="font-display text-sm font-bold text-slate-900">
-            Tambah Guru sebagai Admin Kesiswaan
+            Tambah Guru sebagai Kesiswaan
           </h3>
           <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center">
             <div ref={teacherAutocompleteRef} className="relative flex-1 w-full">
@@ -252,7 +252,7 @@ export const SettingsPage: React.FC<{ section: SettingsSection }> = ({ section }
                   teachers.length === 0
                     ? 'Belum ada data guru di menu Data Guru'
                     : availableTeachers.length === 0
-                    ? 'Semua guru aktif sudah menjadi Admin Kesiswaan'
+                    ? 'Semua guru aktif sudah menjadi Kesiswaan'
                     : 'Ketik nama guru atau NIP untuk mencari...'
                 }
                 className="w-full pl-9 pr-9 py-2 text-sm border border-slate-200 rounded-lg bg-white text-slate-800 disabled:bg-slate-50 disabled:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]/20 focus:border-[#1E3A8A]"
@@ -318,7 +318,7 @@ export const SettingsPage: React.FC<{ section: SettingsSection }> = ({ section }
               className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#1E3A8A] hover:bg-[#172554] disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition-colors whitespace-nowrap shrink-0 w-full sm:w-auto"
             >
               <UserPlus className="w-4 h-4" />
-              Tambah Admin Kesiswaan
+              Tambah Kesiswaan
             </button>
           </div>
           {selectedTeacherObj && (
@@ -334,7 +334,7 @@ export const SettingsPage: React.FC<{ section: SettingsSection }> = ({ section }
             <div className="flex items-center gap-2">
               <Shield className="w-4 h-4 text-[#1E3A8A]" />
               <h3 className="font-display text-sm font-bold text-slate-900">
-                Daftar Admin Kesiswaan
+                Daftar Kesiswaan
               </h3>
             </div>
             <span className="text-xs font-mono font-semibold text-slate-600 tabular-nums">
@@ -356,7 +356,7 @@ export const SettingsPage: React.FC<{ section: SettingsSection }> = ({ section }
                 {adminRows.length === 0 ? (
                   <tr>
                     <td colSpan={5} className="py-8 text-center text-xs text-slate-400">
-                      Belum ada guru yang ditetapkan sebagai Admin Kesiswaan.
+                      Belum ada guru yang ditetapkan sebagai Kesiswaan.
                     </td>
                   </tr>
                 ) : (
@@ -402,7 +402,7 @@ export const SettingsPage: React.FC<{ section: SettingsSection }> = ({ section }
                               })
                             }
                             className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 hover:bg-rose-100 rounded-lg"
-                            title="Hapus hak akses Admin Kesiswaan"
+                            title="Hapus hak akses Kesiswaan"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                             Hapus Akses

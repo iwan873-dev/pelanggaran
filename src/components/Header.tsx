@@ -2,6 +2,7 @@ import React from 'react';
 import { Menu, LogOut, Calendar, Layers } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { ROLE_LABELS } from '../types/sipps';
+import { ThemeToggle } from './ThemeToggle';
 
 interface HeaderProps {
   onOpenMobileMenu: () => void;
@@ -46,10 +47,11 @@ export const Header: React.FC<HeaderProps> = ({ onOpenMobileMenu }) => {
         </div>
       </div>
 
-      {/* Right: User Profile + Logout */}
-      <div className="flex items-center gap-3 shrink-0">
+      {/* Right: Theme Toggle + User Profile + Logout */}
+      <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
+        <ThemeToggle compactOnMobile />
 
-        <div className="hidden md:flex flex-col items-end text-right min-w-0">
+        <div className="hidden md:flex flex-col items-end text-right min-w-0 pl-1 border-l border-slate-200">
           <span className="text-xs font-semibold text-slate-900 truncate max-w-[180px]">
             {currentUser.displayName}
           </span>

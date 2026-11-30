@@ -581,7 +581,7 @@ export const DashboardPage: React.FC = () => {
                 Database Firestore Masih Kosong
               </h3>
               <p className="text-xs text-slate-600 mt-1 max-w-2xl">
-                Anda masuk sebagai Super Admin pada database Firebase baru. Muat data awal sekolah
+                Anda masuk sebagai Admin pada database Firebase baru. Muat data awal sekolah
                 (tahun pelajaran, kelas X–XII, master tata tertib, contoh data siswa & transaksi)
                 atau mulai tambahkan data secara manual melalui menu Data Master.
               </p>

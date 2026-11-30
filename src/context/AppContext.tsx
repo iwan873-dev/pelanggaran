@@ -3632,11 +3632,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       await recordAuditLog(
         'CABUT_HAK_AKSES_ADMIN',
         'Pengaturan Pengguna',
-        `Mencabut hak akses Admin Kesiswaan dari ${target.displayName}.`,
+        `Mencabut hak akses Kesiswaan dari ${target.displayName}.`,
         target.uid || target.inviteId,
         target.displayName
       );
-      notify('success', `Hak akses Admin Kesiswaan untuk ${target.displayName} berhasil dicabut.`);
+      notify('success', `Hak akses Kesiswaan untuk ${target.displayName} berhasil dicabut.`);
     },
     [appMode, currentUser, notify, recordAuditLog, updateSandboxStore]
   );
@@ -3734,7 +3734,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const purgeSchoolData = useCallback(
     async (targets: { students: boolean; teachers: boolean; violations: boolean }) => {
       if (!currentUser || currentUser.role !== 'super_admin') {
-        notify('error', 'Hanya Super Admin yang dapat menghapus data master secara massal.');
+        notify('error', 'Hanya Admin yang dapat menghapus data master secara massal.');
         return;
       }
       if (!targets.students && !targets.teachers && !targets.violations) {

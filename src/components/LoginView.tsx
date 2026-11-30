@@ -1,22 +1,41 @@
 import React, { useState } from 'react';
 import {
-  ShieldCheck,
   LogIn,
   AlertCircle,
   Eye,
   EyeOff,
-  KeyRound,
-  UserCheck,
   Lock,
   User,
-  Database,
   ExternalLink,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { ROLE_DEFAULT_CREDENTIALS, type RoleCredentialInfo } from '../data/seedData';
 import { ROLE_LABELS, type UserRole } from '../types/sipps';
 import { SchoolCrest } from './SchoolCrest';
+import { ThemeToggle } from './ThemeToggle';
 import firebaseConfig from '../../firebase-applet-config.json';
+
+const ROLE_OPTIONS: Array<{ role: UserRole; label: string; hint: string }> = [
+  {
+    role: 'super_admin',
+    label: ROLE_LABELS.super_admin,
+    hint: 'Akses penuh manajemen data master, siswa, dan pengaturan sistem.',
+  },
+  {
+    role: 'admin_kesiswaan',
+    label: ROLE_LABELS.admin_kesiswaan,
+    hint: 'Kelola catatan pelanggaran, pembinaan siswa, dan laporan sekolah.',
+  },
+  {
+    role: 'guru',
+    label: ROLE_LABELS.guru,
+    hint: 'Catat pelanggaran siswa baru dan pantau riwayat pelanggaran.',
+  },
+  {
+    role: 'wali_kelas',
+    label: ROLE_LABELS.wali_kelas,
+    hint: 'Pantau siswa kelas binaan, poin kedisiplinan, dan pembinaan.',
+  },
+];
 
 export const LoginView: React.FC = () => {
   const {
@@ -26,7 +45,7 @@ export const LoginView: React.FC = () => {
     schoolSettings,
   } = useApp();
 
-  const [selectedRole, setSelectedRole] = useState<UserRole>('super_admin');
+  const [selectedRole, setSelectedRole] = useState<UserRole>('guru');
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -34,13 +53,8 @@ export const LoginView: React.FC = () => {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [needsEmailProviderSetup, setNeedsEmailProviderSetup] = useState(false);
 
-  const handleApplyCredential = (cred: RoleCredentialInfo) => {
-    setSelectedRole(cred.role);
-    setIdentifier(cred.username);
-    setPassword(cred.defaultPassword);
-    setErrorMessage(null);
-    setNeedsEmailProviderSetup(false);
-  };
+  const activeRoleOption =
+    ROLE_OPTIONS.find((item) => item.role === selectedRole) || ROLE_OPTIONS[0];
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -86,144 +100,118 @@ export const LoginView: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] flex flex-col lg:flex-row">
-      {/* Left Institutional Visual Panel */}
-      <div className="relative lg:w-1/2 min-h-[280px] lg:min-h-screen bg-[#0F172A] overflow-hidden flex flex-col justify-between p-8 lg:p-12 text-white">
-        <img
-          src="/src/assets/images/login_campus_backdrop_1796003875263.jpg"
-          alt="Lingkungan sekolah yang tertib dan disiplin"
-          referrerPolicy="no-referrer"
-          className="absolute inset-0 w-full h-full object-cover"
-        />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#0F172A]/90 via-[#0F172A]/55 to-[#0F172A]/65" />
-
-        <div className="relative z-10 flex items-center gap-3.5">
-          <SchoolCrest logoUrl={schoolSettings.logoUrl} schoolName={schoolSettings.schoolName} size="lg" />
-          <div>
-            <p className="text-xs font-medium tracking-wide text-sky-200">
-              Portal Kedisiplinan Sekolah
-            </p>
-            <h2 className="font-display text-lg font-bold text-white leading-tight">
-              {schoolSettings.schoolName}
-            </h2>
-          </div>
-        </div>
-
-        <div className="relative z-10 max-w-xl my-auto py-8">
-          <h1 className="font-display text-3xl lg:text-4xl font-bold leading-tight text-balance">
-            Sistem Informasi Poin Pelanggaran Siswa
-          </h1>
-          <p className="mt-4 text-sm lg:text-base text-slate-200 leading-relaxed max-w-lg">
-            Platform terpadu untuk pencatatan tata tertib, perhitungan akumulasi poin lintas tahun pelajaran,
-            pendampingan pembinaan siswa, kenaikan kelas massal, serta pelaporan resmi sekolah.
-          </p>
-          <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-sky-100">
-            <span>Autentikasi Per Level Peran</span>
-            <span aria-hidden="true">·</span>
-            <span>Kontrol Akses Terstruktur</span>
-            <span aria-hidden="true">·</span>
-            <span>Histori Siswa Permanen</span>
-          </div>
-        </div>
-
-        <div className="relative z-10 text-xs text-slate-300 flex items-center justify-between border-t border-white/15 pt-4">
-          <span>NPSN {schoolSettings.npsn}</span>
-          <span>Tahun Pelajaran {schoolSettings.activeAcademicYearName || '2025/2026'}</span>
-        </div>
+    <div className="min-h-screen bg-[#F8FAFC] flex flex-col justify-between px-4 py-6 sm:px-6 sm:py-8">
+      <div className="w-full max-w-[500px] mx-auto flex justify-end pb-2">
+        <ThemeToggle />
       </div>
+      <div className="w-full max-w-[500px] mx-auto my-auto space-y-6">
+        {/* Institutional Brand Header */}
+        <div className="flex flex-col items-center text-center space-y-3">
+          <SchoolCrest
+            logoUrl={schoolSettings.logoUrl}
+            schoolName={schoolSettings.schoolName}
+            size="lg"
+          />
+          <div>
+            <h1 className="font-display text-2xl sm:text-[28px] font-bold tracking-tight leading-snug text-[#1E3A8A]">
+              <span className="block">Sistem Informasi</span>
+              <span className="block">Poin Pelanggaran Siswa</span>
+            </h1>
+            <p className="mt-1.5 font-display text-base sm:text-lg font-bold text-slate-900 text-balance">
+              {schoolSettings.schoolName}
+            </p>
+            <p className="mt-1 text-xs text-slate-500">
+              NPSN {schoolSettings.npsn}
+              <span aria-hidden="true" className="mx-2">·</span>
+              Tahun Pelajaran {schoolSettings.activeAcademicYearName || '2025/2026'}
+            </p>
+          </div>
+        </div>
 
-      {/* Right Authentication Panel */}
-      <div className="lg:w-1/2 flex items-center justify-center p-6 sm:p-10 lg:p-12 overflow-y-auto">
-        <div className="w-full max-w-lg space-y-5">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <p className="text-xs font-semibold text-[#1E3A8A]">Akses Pengguna Terotorisasi</p>
-              <h2 className="mt-1 font-display text-2xl font-bold text-slate-900">
-                Masuk ke SIPPS
-              </h2>
-              <p className="mt-1 text-sm text-slate-600">
-                Pilih level peran dan masukkan username atau email beserta password Anda.
+        {/* Pending Activation Notice */}
+        {pendingActivationEmail && (
+          <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 flex items-start gap-3">
+            <AlertCircle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+            <div className="text-sm text-amber-900">
+              <p className="font-semibold">Akun Menunggu Aktivasi Admin</p>
+              <p className="mt-1 text-xs leading-relaxed">
+                Email <span className="font-mono">{pendingActivationEmail}</span> telah tercatat, namun
+                belum diaktifkan oleh Admin sekolah.
               </p>
+              <button
+                type="button"
+                onClick={logout}
+                className="mt-2 text-xs font-semibold text-amber-800 underline hover:text-amber-950"
+              >
+                Keluar dari akun ini
+              </button>
             </div>
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-md shrink-0">
-              <Database className="w-3.5 h-3.5" />
-              Terhubung ke Firebase
-            </span>
+          </div>
+        )}
+
+        {/* Refined Login Card */}
+        <div className="bg-white border border-slate-200/90 rounded-2xl shadow-sm p-6 sm:p-8">
+          <div className="mb-6">
+            <h2 className="font-display text-lg font-bold text-slate-900">
+              Masuk ke SIPPS
+            </h2>
+            <p className="mt-1 text-sm text-slate-500">
+              Sistem Informasi Poin Pelanggaran Siswa
+            </p>
           </div>
 
-          {pendingActivationEmail && (
-            <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 flex items-start gap-3">
-              <AlertCircle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
-              <div className="text-sm text-amber-900">
-                <p className="font-semibold">Akun Menunggu Aktivasi Admin</p>
-                <p className="mt-1 text-xs leading-relaxed">
-                  Email <span className="font-mono">{pendingActivationEmail}</span> telah tercatat, namun
-                  belum diaktifkan atau belum diberikan peran oleh Super Admin sekolah.
-                </p>
-                <button
-                  type="button"
-                  onClick={logout}
-                  className="mt-2 text-xs font-semibold text-amber-800 underline hover:text-amber-950"
-                >
-                  Keluar dari akun ini
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Role-Based Login Form */}
-          <form
-            onSubmit={handleSubmit}
-            className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-4"
-          >
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div className="flex items-center gap-2">
-                <ShieldCheck className="w-5 h-5 text-[#1E3A8A]" />
-                <span className="text-sm font-semibold text-slate-900">
-                  Login Berdasarkan Level Peran
-                </span>
-              </div>
-              <span className="text-xs font-semibold text-[#1E3A8A]">
-                {ROLE_LABELS[selectedRole]}
-              </span>
-            </div>
-
-            {/* Role Level Tabs */}
+          <form onSubmit={handleSubmit} className="space-y-5">
+            {/* Role Selector */}
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Level Peran
+              <label className="block text-xs font-semibold text-slate-700 mb-2">
+                Pilih Peran Pengguna
               </label>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                {ROLE_DEFAULT_CREDENTIALS.map((cred) => {
-                  const active = selectedRole === cred.role;
+              <div
+                role="tablist"
+                aria-label="Level peran pengguna"
+                className="grid grid-cols-2 sm:grid-cols-4 gap-1 p-1 bg-slate-100 rounded-xl"
+              >
+                {ROLE_OPTIONS.map((item) => {
+                  const active = selectedRole === item.role;
                   return (
                     <button
-                      key={cred.role}
+                      key={item.role}
                       type="button"
+                      role="tab"
+                      aria-selected={active}
                       onClick={() => {
-                        setSelectedRole(cred.role);
+                        setSelectedRole(item.role);
                         setErrorMessage(null);
+                        setNeedsEmailProviderSetup(false);
                       }}
-                      className={`px-2.5 py-2 text-xs font-semibold rounded-lg border transition-colors text-center ${
+                      className={`px-2 py-2 text-xs font-semibold rounded-lg transition-all text-center whitespace-nowrap ${
                         active
-                          ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
-                          : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                          ? 'bg-white dark:bg-slate-700 text-[#1E3A8A] dark:text-white shadow-sm'
+                          : 'text-slate-600 hover:text-slate-900'
                       }`}
                     >
-                      {ROLE_LABELS[cred.role]}
+                      {item.label}
                     </button>
                   );
                 })}
               </div>
+              <p className="mt-2 text-xs text-slate-500 leading-relaxed">
+                {activeRoleOption.hint}
+              </p>
             </div>
 
+            {/* Username or Email */}
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label
+                htmlFor="login-identifier"
+                className="block text-xs font-semibold text-slate-700 mb-1.5"
+              >
                 Username atau Email
               </label>
               <div className="relative">
-                <User className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
+                  id="login-identifier"
                   type="text"
                   required
                   value={identifier}
@@ -231,20 +219,25 @@ export const LoginView: React.FC = () => {
                     setIdentifier(e.target.value);
                     setErrorMessage(null);
                   }}
-                  placeholder="Contoh: superadmin atau admin@sman1cendekia.sch.id"
+                  placeholder="Masukkan username atau email"
                   autoComplete="username"
-                  className="w-full pl-9 pr-3 py-2 text-sm border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]/20 focus:border-[#1E3A8A]"
+                  className="w-full h-11 pl-10 pr-3.5 text-sm text-slate-900 placeholder:text-slate-400 border border-slate-200 rounded-xl bg-white transition-colors focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]/15 focus:border-[#1E3A8A]"
                 />
               </div>
             </div>
 
+            {/* Password */}
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label
+                htmlFor="login-password"
+                className="block text-xs font-semibold text-slate-700 mb-1.5"
+              >
                 Password
               </label>
               <div className="relative">
-                <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
+                  id="login-password"
                   type={showPassword ? 'text' : 'password'}
                   required
                   value={password}
@@ -252,14 +245,14 @@ export const LoginView: React.FC = () => {
                     setPassword(e.target.value);
                     setErrorMessage(null);
                   }}
-                  placeholder="Masukkan password..."
+                  placeholder="Masukkan password Anda"
                   autoComplete="current-password"
-                  className="w-full pl-9 pr-10 py-2 text-sm border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]/20 focus:border-[#1E3A8A]"
+                  className="w-full h-11 pl-10 pr-11 text-sm text-slate-900 placeholder:text-slate-400 border border-slate-200 rounded-xl bg-white transition-colors focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]/15 focus:border-[#1E3A8A]"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
                   aria-label={showPassword ? 'Sembunyikan password' : 'Tampilkan password'}
                 >
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -267,11 +260,12 @@ export const LoginView: React.FC = () => {
               </div>
             </div>
 
+            {/* Error & Optional Firebase Setup Helper */}
             {errorMessage && (
-              <div className="p-3.5 rounded-lg bg-rose-50 border border-rose-200 space-y-2.5 text-xs text-rose-800">
+              <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 space-y-2.5 text-xs text-rose-800">
                 <div className="flex items-start gap-2">
                   <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" />
-                  <span className="font-medium">{errorMessage}</span>
+                  <span className="font-medium leading-relaxed">{errorMessage}</span>
                 </div>
 
                 {needsEmailProviderSetup && (
@@ -289,8 +283,7 @@ export const LoginView: React.FC = () => {
                         <strong>Email/Password</strong> dan aktifkan (<strong>Enable</strong>).
                       </li>
                       <li>
-                        Simpan, lalu klik tombol <strong>Masuk</strong> di bawah ini lagi. Akun akan
-                        otomatis terdaftar ke Firebase &amp; Firestore.
+                        Simpan, lalu klik tombol <strong>Masuk</strong> di bawah ini lagi.
                       </li>
                     </ol>
                     <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -298,7 +291,7 @@ export const LoginView: React.FC = () => {
                         href={`https://console.firebase.google.com/project/${firebaseConfig.projectId}/authentication/providers`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-semibold text-white bg-[#1E3A8A] hover:bg-[#172554] rounded-md transition-colors"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-semibold text-white bg-[#1E3A8A] hover:bg-[#172554] rounded-lg transition-colors"
                       >
                         <ExternalLink className="w-3.5 h-3.5" />
                         Buka Pengaturan Firebase Auth
@@ -306,7 +299,7 @@ export const LoginView: React.FC = () => {
                       <button
                         type="button"
                         onClick={handleLocalFallback}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-md transition-colors"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg transition-colors"
                       >
                         Gunakan Mode Lokal Sementara
                       </button>
@@ -316,86 +309,22 @@ export const LoginView: React.FC = () => {
               </div>
             )}
 
+            {/* Submit Button */}
             <button
               type="submit"
               disabled={submitting}
-              className="w-full flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-[#1E3A8A] hover:bg-[#172554] disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap"
+              className="w-full h-11 flex items-center justify-center gap-2 px-4 text-sm font-semibold text-white bg-[#1E3A8A] hover:bg-[#172554] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A8A] disabled:opacity-60 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
             >
               <LogIn className="w-4 h-4" />
-              {submitting ? 'Memverifikasi...' : `Masuk sebagai ${ROLE_LABELS[selectedRole]}`}
+              {submitting ? 'Memverifikasi...' : `Masuk sebagai ${activeRoleOption.label}`}
             </button>
           </form>
-
-          {/* Default Users & Passwords Reference Panel */}
-          <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3.5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <KeyRound className="w-4 h-4 text-[#1E3A8A]" />
-                <span className="text-sm font-semibold text-slate-900">
-                  Daftar User & Password Default
-                </span>
-              </div>
-              <span className="text-[11px] text-slate-500">4 Level Peran</span>
-            </div>
-            <p className="text-xs text-slate-600 leading-relaxed">
-              Gunakan kredensial di bawah ini sesuai level peran yang ingin diakses, atau klik{' '}
-              <strong className="text-slate-800">Isi Form</strong> untuk mengisi kolom login secara otomatis.
-            </p>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {ROLE_DEFAULT_CREDENTIALS.map((cred) => {
-                const isSelected = selectedRole === cred.role;
-                return (
-                  <div
-                    key={cred.uid}
-                    className={`p-3 rounded-lg border transition-colors flex flex-col justify-between gap-2.5 ${
-                      isSelected
-                        ? 'border-[#1E3A8A] bg-sky-50/40'
-                        : 'border-slate-200 bg-slate-50/50'
-                    }`}
-                  >
-                    <div>
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-[#1E3A8A]">
-                          {ROLE_LABELS[cred.role]}
-                        </span>
-                        <UserCheck className="w-3.5 h-3.5 text-slate-400" />
-                      </div>
-                      <p className="mt-0.5 text-xs font-semibold text-slate-800 truncate">
-                        {cred.displayName}
-                      </p>
-                      <div className="mt-2 space-y-1 text-[11px] text-slate-600">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-slate-500">User:</span>
-                          <code className="font-mono font-semibold text-slate-900 bg-white px-1.5 py-0.5 rounded border border-slate-200">
-                            {cred.username}
-                          </code>
-                        </div>
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-slate-500">Password:</span>
-                          <code className="font-mono font-semibold text-slate-900 bg-white px-1.5 py-0.5 rounded border border-slate-200">
-                            {cred.defaultPassword}
-                          </code>
-                        </div>
-                        <p className="text-[10px] text-slate-500 font-mono truncate pt-0.5">
-                          {cred.email}
-                        </p>
-                      </div>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => handleApplyCredential(cred)}
-                      className="w-full py-1.5 text-xs font-semibold text-[#1E3A8A] bg-white hover:bg-sky-50 border border-slate-200 hover:border-[#1E3A8A]/40 rounded-md transition-colors"
-                    >
-                      Isi Form
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
         </div>
+
+        {/* Quiet Institutional Footer */}
+        <p className="text-center text-xs text-slate-400">
+          {schoolSettings.schoolName} &middot; Portal Kedisiplinan &amp; Pembinaan Siswa
+        </p>
       </div>
     </div>
   );
